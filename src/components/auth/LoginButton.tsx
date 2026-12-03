@@ -17,16 +17,9 @@ export function LoginButton({ returnUrl = '/', className, children }: LoginButto
     setIsLoading(true)
 
     try {
-      // Using minimal scopes only (Enhanced Access coming soon)
-      const scopes = 'read:user user:email'
-
-      const githubAuthUrl = new URL('https://github.com/login/oauth/authorize')
-      githubAuthUrl.searchParams.set('client_id', process.env.NEXT_PUBLIC_GITHUB_CLIENT_ID!)
-      githubAuthUrl.searchParams.set('redirect_uri', `${window.location.origin}/api/auth/github/callback`)
-      githubAuthUrl.searchParams.set('scope', scopes)
-      githubAuthUrl.searchParams.set('state', returnUrl)
-
-      window.location.href = githubAuthUrl.toString()
+      // The server creates the OAuth state and validates the return path.
+      const params = new URLSearchParams({ returnUrl, access: 'basic' })
+      window.location.href = `/api/auth/github?${params.toString()}`
     } catch (error) {
       console.error('Error initiating GitHub OAuth:', error)
       setIsLoading(false)

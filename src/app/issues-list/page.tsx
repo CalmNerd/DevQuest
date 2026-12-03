@@ -388,7 +388,6 @@ export default function ExplorePage() {
                       <div className="mt-1 text-xs font-mono bg-red-100 dark:bg-red-900 p-2 rounded">
                         <p>Search Query: {searchQuery || "(empty)"}</p>
                         <p>Filters: {JSON.stringify(filters)}</p>
-                        <p>GitHub Token: {process.env.GITHUB_TOKEN ? "Set" : "Not Set"}</p>
                       </div>
                     </details>
                   </div>
