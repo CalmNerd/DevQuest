@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from "next/server"
+import { requireAdmin } from '@/lib/admin'
 import { drizzleDb } from '@/services/database/drizzle.service'
 
 
 export async function GET(request: NextRequest) {
+  const denied = await requireAdmin(request)
+  if (denied) return denied
+
   try {
     const { searchParams } = new URL(request.url)
     const type = searchParams.get("type") || "overview"

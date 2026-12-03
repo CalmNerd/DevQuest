@@ -63,6 +63,7 @@ interface AnalyticsData {
 
 export default function BackgroundServiceAdmin() {
   const [isAuthenticated, setIsAuthenticated] = useState(false)
+  const [signedIn, setSignedIn] = useState(false)
   const [authLoading, setAuthLoading] = useState(true)
   const [data, setData] = useState<BackgroundServiceData | null>(null)
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null)
@@ -74,6 +75,7 @@ export default function BackgroundServiceAdmin() {
       const response = await fetch("/api/admin/auth")
       const result = await response.json()
       setIsAuthenticated(result.authenticated === true)
+      setSignedIn(result.signedIn === true)
     } catch (error) {
       console.error("Authentication check failed:", error)
       setIsAuthenticated(false)
@@ -84,8 +86,9 @@ export default function BackgroundServiceAdmin() {
   
   const handleLogout = async () => {
     try {
-      await fetch("/api/admin/auth", { method: "DELETE" })
+      await fetch("/api/auth/logout", { method: "POST" })
       setIsAuthenticated(false)
+      setSignedIn(false)
     } catch (error) {
       console.error("Logout failed:", error)
     }
@@ -175,7 +178,7 @@ export default function BackgroundServiceAdmin() {
 
   // Show login form if not authenticated
   if (!isAuthenticated) {
-    return <AdminLogin onLoginSuccess={() => setIsAuthenticated(true)} />
+    return <AdminLogin signedIn={signedIn} />
   }
 
   if (loading) {
@@ -589,29 +592,10 @@ export default function BackgroundServiceAdmin() {
           <Card>
             <CardHeader>
               <CardTitle>Database Operations</CardTitle>
-              <CardDescription>Test database operations and manage schema</CardDescription>
+              <CardDescription>Manage the database schema</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="flex flex-wrap gap-4">
-                <Button
-                  onClick={async () => {
-                    try {
-                      const response = await fetch("/api/test-database")
-                      const result = await response.json()
-                      if (result.status === "success") {
-                        alert(`Database test passed: ${result.summary.passedTests}/${result.summary.totalTests} tests`)
-                      } else {
-                        alert(`Database test failed: ${result.message}`)
-                      }
-                    } catch (error) {
-                      alert(`Database test error: ${error}`)
-                    }
-                  }}
-                  variant="outline"
-                >
-                  Test Database Operations
-                </Button>
-
                 <Button
                   onClick={() => {
                     alert("Drizzle Studio: Run 'npm run db:studio' to open Drizzle Studio")
@@ -654,7 +638,6 @@ export default function BackgroundServiceAdmin() {
                 <div><code>npm run db:migrate</code> - Run migrations</div>
                 <div><code>npm run db:push</code> - Push schema changes</div>
                 <div><code>npm run db:studio</code> - Open Drizzle Studio</div>
-                <div><code>npm run db:test</code> - Test Drizzle operations</div>
               </div>
             </CardContent>
           </Card>

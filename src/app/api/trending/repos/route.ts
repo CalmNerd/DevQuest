@@ -1,4 +1,5 @@
 import { type NextRequest } from "next/server"
+import { requireAdmin } from '@/lib/admin'
 import { githubTrendingScraperService } from "@/services/external"
 import { ApiResponse } from "@/lib/api-response"
 
@@ -88,7 +89,10 @@ export async function GET(request: NextRequest) {
  * Clears the cache for trending repositories
  * Useful for forcing a refresh of the scraped data
  */
-export async function DELETE() {
+export async function DELETE(request: NextRequest) {
+  const denied = await requireAdmin(request)
+  if (denied) return denied
+
   try {
     githubTrendingScraperService.clearCache()
     

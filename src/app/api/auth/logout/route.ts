@@ -1,45 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { clearSessionCookie, destroySession } from '@/lib/session'
+import { safeReturnPath } from '@/lib/security/return-path'
 
+/** Deletes the server-side session (logging out everywhere it was used) and clears the cookie. */
 export async function POST(request: NextRequest) {
   try {
-    const response = NextResponse.json({ success: true, message: 'Logged out successfully' })
-
-    // Clear session cookie
-    response.cookies.set('user_id', '', {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 0 // Expire immediately
-    })
-
-    return response
+    await destroySession(request)
   } catch (error) {
-    console.error('Error during logout:', error)
-    return NextResponse.json(
-      { error: 'Failed to logout' },
-      { status: 500 }
-    )
+    console.error('Error deleting session during logout:', error)
   }
+  const response = NextResponse.json({ success: true, message: 'Logged out successfully' })
+  clearSessionCookie(response)
+  return response
 }
 
-// GET logout route for direct access
 export async function GET(request: NextRequest) {
   try {
-    const returnUrl = request.nextUrl.searchParams.get('returnUrl') || '/'
-
-    const response = NextResponse.redirect(returnUrl)
-
-    // Clear session cookie
-    response.cookies.set('user_id', '', {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 0 // Expire immediately
-    })
-
-    return response
+    await destroySession(request)
   } catch (error) {
-    console.error('Error during logout:', error)
-    return NextResponse.redirect('/?error=logout_failed')
+    console.error('Error deleting session during logout:', error)
   }
+  const returnPath = safeReturnPath(request.nextUrl.searchParams.get('returnUrl'))
+  const response = NextResponse.redirect(new URL(returnPath, request.url))
+  clearSessionCookie(response)
+  return response
 }

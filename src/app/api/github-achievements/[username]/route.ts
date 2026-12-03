@@ -1,4 +1,6 @@
-import { type NextRequest } from "next/server"
+import { NextResponse, type NextRequest } from "next/server"
+import { requireAdmin } from '@/lib/admin'
+import { requireUser } from '@/lib/auth-utils'
 import { githubAchievementsScraperService } from "@/services/external"
 import { ApiResponse } from "@/lib/api-response"
 
@@ -102,9 +104,12 @@ export async function GET(
 //Clears the cache for a specific user's achievements
 //Useful for forcing a refresh of the scraped data
 export async function DELETE(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: { username: string } }
 ) {
+  const denied = await requireAdmin(request)
+  if (denied) return denied
+
   try {
     const { username } = params
 
@@ -137,9 +142,13 @@ export async function DELETE(
 //API Route: POST /api/github-achievements/[username]
 // Force refresh achievements for a user by clearing cache and fetching fresh data
 export async function POST(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: { username: string } }
 ) {
+  // Forcing a re-scrape costs a request to github.com, so it needs a signed-in user.
+  const auth = await requireUser(request)
+  if (auth instanceof NextResponse) return auth
+
   try {
     const { username } = params
 

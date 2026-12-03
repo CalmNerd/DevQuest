@@ -1,57 +1,39 @@
-import { NextRequest } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { drizzleService } from '@/services/database/drizzle.service'
 import { tokenEncryption } from './encryption'
+import { getSessionUserId } from './session'
 
+/** The signed-in user for this request, resolved from the server-side session. */
 export async function getCurrentUser(request: NextRequest) {
   try {
-    const userId = request.cookies.get('user_id')?.value
-
-    if (!userId) {
-      return null
-    }
-
-    const user = await drizzleService.getUserById(userId)
-    return user
+    const userId = await getSessionUserId(request)
+    if (!userId) return null
+    return await drizzleService.getUserById(userId)
   } catch (error) {
     console.error('Error getting current user:', error)
     return null
   }
 }
 
-// Get the current user's GitHub token (decrypted)
+/** The signed-in user's own GitHub token (decrypted), or null. Never falls back to another token. */
 export async function getUserGitHubToken(request: NextRequest): Promise<string | null> {
-  try {
-    const user = await getCurrentUser(request)
-
-    if (!user || !user.githubToken) {
-      return null
-    }
-
-    return tokenEncryption.safeDecryptToken(user.githubToken)
-  } catch (error) {
-    console.error('Error getting user GitHub token:', error)
-    return null
-  }
+  const user = await getCurrentUser(request)
+  if (!user?.githubToken) return null
+  return tokenEncryption.safeDecryptToken(user.githubToken)
 }
 
-// Check if a user is authenticated
 export async function isAuthenticated(request: NextRequest): Promise<boolean> {
-  const user = await getCurrentUser(request)
-  return user !== null
+  return (await getCurrentUser(request)) !== null
 }
 
-// Require authentication middleware
-export async function requireAuth(request: NextRequest) {
+/**
+ * Use at the top of a route handler that needs a signed-in user:
+ *   const auth = await requireUser(request); if (auth instanceof NextResponse) return auth
+ */
+export async function requireUser(request: NextRequest) {
   const user = await getCurrentUser(request)
-
   if (!user) {
-    throw new Error('Authentication required')
+    return NextResponse.json({ error: 'Authentication required' }, { status: 401 })
   }
-
   return user
-}
-
-// Get user ID from request
-export function getUserId(request: NextRequest): string | null {
-  return request.cookies.get('user_id')?.value || null
 }

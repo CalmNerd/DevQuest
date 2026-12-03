@@ -1,4 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server"
+import { getCurrentUser } from '@/lib/auth-utils'
+import { isAdminUser } from '@/lib/admin'
 import { achievementService } from "@/services/api/achievement.service"
 import { storage } from "@/lib/storage"
 
@@ -60,6 +62,15 @@ export async function GET(request: NextRequest, { params }: { params: { userId: 
 }
 
 export async function POST(request: NextRequest, { params }: { params: { userId: string } }) {
+  // Only the user themselves (or an admin) can re-evaluate their achievements.
+  const currentUser = await getCurrentUser(request)
+  if (!currentUser) {
+    return NextResponse.json({ error: "Authentication required" }, { status: 401 })
+  }
+  if (currentUser.id !== params.userId && !isAdminUser(currentUser)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+  }
+
   try {
     const { userId } = params
     const body = await request.json()

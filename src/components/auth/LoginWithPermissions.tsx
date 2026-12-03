@@ -17,17 +17,9 @@ export function LoginWithPermissions({ returnUrl = '/' }: LoginWithPermissionsPr
     setLoadingType(type)
 
     try {
-      // Build scope based on user preference
-      const baseScopes = 'read:user user:email'
-      const scopes = includeRepoAccess ? `${baseScopes} repo` : baseScopes
-
-      const githubAuthUrl = new URL('https://github.com/login/oauth/authorize')
-      githubAuthUrl.searchParams.set('client_id', process.env.NEXT_PUBLIC_GITHUB_CLIENT_ID!)
-      githubAuthUrl.searchParams.set('redirect_uri', `${window.location.origin}/api/auth/github/callback`)
-      githubAuthUrl.searchParams.set('scope', scopes)
-      githubAuthUrl.searchParams.set('state', returnUrl)
-
-      window.location.href = githubAuthUrl.toString()
+      // The server creates the OAuth state and validates the return path.
+      const params = new URLSearchParams({ returnUrl, access: includeRepoAccess ? 'repo' : 'basic' })
+      window.location.href = `/api/auth/github?${params.toString()}`
     } catch (error) {
       console.error('Error initiating GitHub OAuth:', error)
       setIsLoading(false)

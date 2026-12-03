@@ -1,47 +1,49 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { safeReturnPath } from '@/lib/security/return-path'
+import {
+  OAUTH_COOKIE,
+  OAUTH_COOKIE_MAX_AGE,
+  OAUTH_SCOPES,
+  encodeOAuthCookie,
+  newOAuthState,
+  type OAuthAccess,
+} from '@/lib/security/oauth-state'
 
+/**
+ * Starts GitHub sign-in: GET /api/auth/github?returnUrl=/dashboard&access=basic|repo
+ *
+ * A random state is sent to GitHub and kept in a short-lived HttpOnly cookie together with
+ * the (same-origin) return path. The callback only accepts a response whose state matches.
+ */
 export async function GET(request: NextRequest) {
-  try {
-    // Get the return URL from query params
-    const returnUrl = request.nextUrl.searchParams.get('returnUrl') || '/'
-
-    // Store return URL in session for after authentication
-    // Note: In a real implementation, you'd store this in a secure session
-    const response = NextResponse.redirect('/api/auth/github/redirect')
-    response.cookies.set('returnUrl', returnUrl, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 600 // 10 minutes
-    })
-
-    return response
-  } catch (error) {
-    console.error('Error initiating GitHub OAuth:', error)
-    return NextResponse.json(
-      { error: 'Failed to initiate GitHub OAuth' },
-      { status: 500 }
-    )
+  const clientId = process.env.GITHUB_CLIENT_ID
+  if (!clientId) {
+    console.error('GITHUB_CLIENT_ID is not set')
+    return NextResponse.redirect(new URL('/?error=missing_env_vars', request.url))
   }
-}
 
-// Redirect to GitHub OAuth
-export async function POST(request: NextRequest) {
-  try {
-    const returnUrl = request.nextUrl.searchParams.get('returnUrl') || '/'
+  const returnPath = safeReturnPath(request.nextUrl.searchParams.get('returnUrl'))
+  const accessParam = request.nextUrl.searchParams.get('access')
+  const access: OAuthAccess = accessParam === 'repo' ? 'repo' : 'basic'
+  const state = newOAuthState()
 
-    const githubAuthUrl = new URL('https://github.com/login/oauth/authorize')
-    githubAuthUrl.searchParams.set('client_id', process.env.GITHUB_CLIENT_ID!)
-    githubAuthUrl.searchParams.set('redirect_uri', process.env.GITHUB_CALLBACK_URL || `${process.env.REDIRECT_URL}/api/auth/github/callback`)
-    githubAuthUrl.searchParams.set('scope', 'read:user user:email')
-    githubAuthUrl.searchParams.set('state', returnUrl)
+  const callbackUrl =
+    process.env.GITHUB_CALLBACK_URL || new URL('/api/auth/github/callback', request.url).toString()
 
-    return NextResponse.redirect(githubAuthUrl.toString())
-  } catch (error) {
-    console.error('Error redirecting to GitHub OAuth:', error)
-    return NextResponse.json(
-      { error: 'Failed to redirect to GitHub OAuth' },
-      { status: 500 }
-    )
-  }
+  const githubAuthUrl = new URL('https://github.com/login/oauth/authorize')
+  githubAuthUrl.searchParams.set('client_id', clientId)
+  githubAuthUrl.searchParams.set('redirect_uri', callbackUrl)
+  githubAuthUrl.searchParams.set('scope', OAUTH_SCOPES[access])
+  githubAuthUrl.searchParams.set('state', state)
+  githubAuthUrl.searchParams.set('allow_signup', 'true')
+
+  const response = NextResponse.redirect(githubAuthUrl.toString())
+  response.cookies.set(OAUTH_COOKIE, encodeOAuthCookie(state, returnPath), {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/api/auth/github',
+    maxAge: OAUTH_COOKIE_MAX_AGE,
+  })
+  return response
 }

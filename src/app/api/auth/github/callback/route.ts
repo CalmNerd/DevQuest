@@ -1,34 +1,41 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { drizzleService } from '@/services/database/drizzle.service'
 import { tokenEncryption } from '@/lib/encryption'
+import { createSession, setSessionCookie } from '@/lib/session'
+import { safeReturnPath } from '@/lib/security/return-path'
+import { OAUTH_COOKIE, decodeOAuthCookie, statesMatch } from '@/lib/security/oauth-state'
 
 export async function GET(request: NextRequest) {
+  // The OAuth cookie is single-use: clear it on every outcome.
+  const fail = (code: string) => {
+    const res = NextResponse.redirect(new URL(`/?error=${code}`, request.url))
+    res.cookies.set(OAUTH_COOKIE, '', { path: '/api/auth/github', maxAge: 0 })
+    return res
+  }
+
   try {
-    // Get parameters directly from URL
     const url = new URL(request.url)
     const code = url.searchParams.get('code')
     const state = url.searchParams.get('state')
+    const stored = decodeOAuthCookie(request.cookies.get(OAUTH_COOKIE)?.value)
 
-    console.log('OAuth callback received:', {
-      code: code ? code.substring(0, 10) + '...' : 'undefined',
-      state,
-      fullUrl: request.url,
-      searchParams: Object.fromEntries(url.searchParams)
-    })
+    // CSRF protection: GitHub must echo back the random state we issued to this browser.
+    if (!stored || !statesMatch(stored.state, state)) {
+      console.warn('OAuth callback rejected: missing or mismatched state')
+      return fail('oauth_state_mismatch')
+    }
 
     if (!code) {
-      console.error('No code received in OAuth callback')
-      return NextResponse.redirect(new URL('/?error=oauth_cancelled', request.url))
+      return fail('oauth_cancelled')
     }
 
     // Check environment variables
     if (!process.env.GITHUB_CLIENT_ID || !process.env.GITHUB_CLIENT_SECRET) {
       console.error('Missing GitHub OAuth environment variables')
-      return NextResponse.redirect(new URL('/?error=missing_env_vars', request.url))
+      return fail('missing_env_vars')
     }
 
     // Exchange code for access token
-    console.log('Exchanging code for access token...')
     const tokenResponse = await fetch('https://github.com/login/oauth/access_token', {
       method: 'POST',
       headers: {
@@ -44,24 +51,19 @@ export async function GET(request: NextRequest) {
 
     if (!tokenResponse.ok) {
       console.error('Failed to exchange code for token:', tokenResponse.statusText)
-      return NextResponse.redirect(new URL('/?error=token_exchange_failed', request.url))
+      return fail('token_exchange_failed')
     }
 
     const tokenData = await tokenResponse.json()
-    console.log('Token exchange response:', {
-      hasAccessToken: !!tokenData.access_token,
-      error: tokenData.error,
-      errorDescription: tokenData.error_description
-    })
 
     if (tokenData.error) {
-      console.error('GitHub OAuth error:', tokenData.error_description)
-      return NextResponse.redirect(new URL('/?error=oauth_error', request.url))
+      console.error('GitHub OAuth error:', tokenData.error)
+      return fail('oauth_error')
     }
 
     if (!tokenData.access_token) {
       console.error('No access token received from GitHub')
-      return NextResponse.redirect(new URL('/?error=no_access_token', request.url))
+      return fail('no_access_token')
     }
 
     const accessToken = tokenData.access_token
@@ -78,15 +80,10 @@ export async function GET(request: NextRequest) {
 
     if (!userResponse.ok) {
       console.error('Failed to fetch user profile:', userResponse.status, userResponse.statusText)
-      return NextResponse.redirect(new URL('/?error=profile_fetch_failed', request.url))
+      return fail('profile_fetch_failed')
     }
 
     const profile = await userResponse.json()
-    console.log('User profile fetched:', {
-      id: profile.id,
-      login: profile.login,
-      name: profile.name
-    })
 
     // Extract user data from GitHub profile
     const githubId = profile.id.toString()
@@ -158,29 +155,17 @@ export async function GET(request: NextRequest) {
       })
     }
 
-    // Get return URL from state or default
-    const returnUrl = state || '/'
-    console.log('OAuth flow completed successfully, redirecting to:', returnUrl)
-
-    // Create response with redirect (use absolute URL)
-    const response = NextResponse.redirect(new URL(returnUrl, request.url))
-
-    // Set session cookie (simplified - in production use proper session management)
-    response.cookies.set('user_id', userId, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 30 * 24 * 60 * 60, // 30 days
-      path: '/'
-    })
-
-    console.log('Session cookie set for user:', userId)
-
+    // Issue a server-side session; the cookie carries only an opaque random id.
+    const sessionId = await createSession(userId, request)
+    const response = NextResponse.redirect(new URL(safeReturnPath(stored.returnPath), request.url))
+    setSessionCookie(response, sessionId)
+    response.cookies.set(OAUTH_COOKIE, '', { path: '/api/auth/github', maxAge: 0 })
+    response.cookies.set('user_id', '', { path: '/', maxAge: 0 })
     return response
 
   } catch (error) {
     console.error('Error in GitHub OAuth callback:', error)
-    return NextResponse.redirect(new URL('/?error=callback_failed', request.url))
+    return fail('callback_failed')
   }
 }
 
