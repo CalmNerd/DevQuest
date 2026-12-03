@@ -21,3 +21,10 @@ export function serverApi(next?: { revalidate?: number | false; tags?: string[] 
     next: next ?? { revalidate: 0 },
   })
 }
+
+/** Anonymous client for public, cacheable reads (cards, public profiles, leaderboards). */
+export function publicApi(next: { revalidate?: number | false; tags?: string[] } = { revalidate: 300 }) {
+  const extra: Record<string, string> = {}
+  if (process.env.PROXY_SECRET) extra['x-dq-proxy-secret'] = process.env.PROXY_SECRET
+  return createApiClient({ baseUrl: process.env.API_ORIGIN ?? 'http://localhost:4000', prefix: '/v1', headers: extra, next })
+}

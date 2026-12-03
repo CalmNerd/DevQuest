@@ -20,6 +20,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@devquest/api-client": "workspace:*",
+    "@devquest/cards": "workspace:*",
+    "@devquest/contracts": "workspace:*",
     "@neondatabase/serverless": "1.0.1",
     "@radix-ui/react-avatar": "1.1.10",
     "@radix-ui/react-dialog": "1.1.15",
@@ -32,6 +35,7 @@
     "@radix-ui/react-slot": "1.2.3",
     "@radix-ui/react-tabs": "1.1.13",
     "@radix-ui/react-tooltip": "1.2.8",
+    "@resvg/resvg-js": "2.6.2",
     "@types/luxon": "3.7.1",
     "@types/node-fetch": "2.6.13",
     "@vercel/analytics": "1.5.0",
@@ -55,13 +59,11 @@
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "recharts": "3.2.1",
+    "server-only": "0.0.1",
     "tailwind-merge": "2.6.0",
     "tailwindcss-animate": "1.0.7",
     "ws": "8.18.3",
-    "zod": "3.25.67",
-    "@devquest/api-client": "workspace:*",
-    "@devquest/contracts": "workspace:*",
-    "server-only": "0.0.1"
+    "zod": "3.25.76"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.1.13",

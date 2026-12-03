@@ -163,7 +163,7 @@ export const routes = {
       cursor: z.string().optional(),
       limit: z.coerce.number().int().min(1).max(100).default(30),
     }),
-    response: page(leaderboardEntry).extend({ periodKey: z.string(), scope: z.string() }),
+    response: page(leaderboardEntry).extend({ periodKey: z.string(), previousPeriodKey: z.string().nullable(), scope: z.string() }),
   }),
   leaderboardMe: defineRoute({
     method: "GET",

@@ -12,7 +12,12 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import Header from "@/components/layout/Header"
 import Loader from "@/components/ui/loader"
 import { cn, isValidGitHubUsername } from "@/lib/utils"
-import type { CompareProfileSummary, CompareResponse } from "@/types/github.types"
+import type { z } from "zod"
+import type { routes } from "@devquest/contracts"
+import { browserApi } from "@/lib/api/browser"
+
+type CompareResponse = z.infer<(typeof routes)["compare"]["response"]>
+type CompareProfileSummary = CompareResponse["a"]
 
 type Side = "a" | "b"
 type FighterState = "idle" | "ready" | "won" | "lost" | "tie"
@@ -369,20 +374,7 @@ function CompareView() {
     setError(null)
 
     try {
-      const response = await fetch(`/api/compare?a=${encodeURIComponent(left)}&b=${encodeURIComponent(right)}`)
-
-      // A server-side crash renders an HTML error page, so parsing is not safe
-      // to assume; surface something readable instead of a JSON syntax error.
-      const body = await response.json().catch(() => null)
-
-      if (!body) {
-        throw new Error(`Comparison failed (HTTP ${response.status})`)
-      }
-      if (!response.ok || !body.success) {
-        throw new Error(body.error || "Failed to compare profiles")
-      }
-
-      setResult(body.data as CompareResponse)
+      setResult(await browserApi.call("compare", { query: { a: left, b: right } }))
     } catch (err) {
       setResult(null)
       setError(err instanceof Error ? err.message : "Something went wrong")

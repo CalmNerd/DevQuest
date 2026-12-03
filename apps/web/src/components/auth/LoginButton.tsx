@@ -17,9 +17,8 @@ export function LoginButton({ returnUrl = '/', className, children }: LoginButto
     setIsLoading(true)
 
     try {
-      // The server creates the OAuth state and validates the return path.
-      const params = new URLSearchParams({ returnUrl, access: 'basic' })
-      window.location.href = `/api/auth/github?${params.toString()}`
+      // The API creates the OAuth state and validates the return path.
+      window.location.href = `/api/v1/auth/github/start?${new URLSearchParams({ return: returnUrl })}`
     } catch (error) {
       console.error('Error initiating GitHub OAuth:', error)
       setIsLoading(false)

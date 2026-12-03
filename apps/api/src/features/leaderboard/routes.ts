@@ -51,7 +51,7 @@ export function leaderboardRoutes(app: Hono<AppEnv>, c: Container) {
     const more = entries.length > query.limit
     const items = await decorate(params.metric, periodKey, query.scope, entries.slice(0, query.limit))
     ctx.header("Cache-Control", "public, s-maxage=60, stale-while-revalidate=600")
-    return { items, nextCursor: more ? encodeCursor(offset + query.limit) : null, periodKey, scope: query.scope }
+    return { items, nextCursor: more ? encodeCursor(offset + query.limit) : null, periodKey, previousPeriodKey: previousPeriodKey(periodKey), scope: query.scope }
   })
 
   mount(app, c, routes.leaderboardMe, async ({ user, params, query }) => {
