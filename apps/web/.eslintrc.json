@@ -1,0 +1,17 @@
+{
+  "extends": "next/core-web-vitals",
+  "rules": {
+    "react/no-unescaped-entities": "off",
+    "no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "group": ["@devquest/*", "!@devquest/contracts", "!@devquest/api-client", "!@devquest/ui", "!@devquest/cards"],
+            "message": "apps/web may import only contracts, api-client, ui, cards and features/*/web. Backend packages (db, github, ports, adapters, config) stay on the API side."
+          }
+        ]
+      }
+    ]
+  }
+}

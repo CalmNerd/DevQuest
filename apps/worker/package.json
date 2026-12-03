@@ -1,0 +1,17 @@
+{
+  "name": "@devquest/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@devquest/api": "workspace:*",
+    "tsx": "4.20.5"
+  },
+  "devDependencies": { "@types/node": "22.18.4", "typescript": "5.9.2" }
+}

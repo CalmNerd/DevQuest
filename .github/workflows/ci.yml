@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: dq
+          POSTGRES_PASSWORD: dq
+          POSTGRES_DB: devquest_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U dq"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://dq:dq@localhost:5432/devquest_test
+      NEXT_TELEMETRY_DISABLED: "1"
+      TURBO_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm turbo run lint
+      - name: Type check
+        run: pnpm turbo run typecheck
+      - name: Test (unit, port contract suites, API against Postgres)
+        run: pnpm turbo run test
+      - name: Schema and migrations in sync
+        run: pnpm --filter @devquest/db check:drift
+        env:
+          DATABASE_URL: postgresql://dq:dq@localhost:5432/devquest_test
+      - name: Build
+        run: pnpm turbo run build
+        env:
+          # The legacy app reads these at import time; the build never connects.
+          DATABASE_URL: postgresql://build:build@127.0.0.1:1/build
+          ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+      - name: Audit dependencies
+        run: pnpm audit --prod --audit-level high
+        continue-on-error: true
