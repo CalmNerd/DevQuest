@@ -1,7 +1,9 @@
 import type { Hono } from "hono"
 import { and, asc, between, eq, sql } from "drizzle-orm"
 import { routes } from "@devquest/contracts"
-import { contributionDays, profileSnapshots, syncState, users } from "@devquest/db"
+import { compareProfiles, evaluateAchievements, powerProgress } from "@devquest/core"
+import { contributionDays, profileSnapshots, syncState, userAchievements, users } from "@devquest/db"
+import { achievementInput, loadSnapshot, totalPoints } from "./metrics"
 import type { Container } from "../../composition-root"
 import { ApiError, notFound } from "../../http/errors"
 import { mount, type AppEnv } from "../../http/router"
@@ -16,11 +18,29 @@ export function profileRoutes(app: Hono<AppEnv>, c: Container) {
     return u
   }
 
+  const powerOf = (points: number) => {
+    const p = powerProgress(points)
+    return { points, level: p.level, progressPercent: p.progressPercent, pointsToNext: p.pointsToNext }
+  }
+
   mount(app, c, routes.user, async ({ ctx, params }) => {
     const u = await byLogin(params.login)
     const [snap] = await c.db.select().from(profileSnapshots).where(eq(profileSnapshots.userId, u.id)).limit(1)
+    const unlocked = await c.db.select().from(userAchievements).where(eq(userAchievements.userId, u.id))
+    const unlockedAt = new Map(unlocked.map((a) => [a.code, a.unlockedAt.toISOString()]))
+    const achievements = evaluateAchievements(achievementInput(snap)).map((a) => ({
+      code: a.code,
+      level: a.level,
+      name: a.name,
+      description: a.description,
+      tier: a.tier,
+      rarity: a.rarity,
+      unlockedAt: unlockedAt.get(a.code) ?? null,
+    }))
     ctx.header("Cache-Control", "public, s-maxage=300, stale-while-revalidate=3600")
     return {
+      power: powerOf(await totalPoints(c, u.id)),
+      achievements,
       profile: {
         login: u.login,
         name: u.name,
@@ -33,6 +53,40 @@ export function profileRoutes(app: Hono<AppEnv>, c: Container) {
         topLanguages: snap?.topLanguages ?? [],
       },
     }
+  })
+
+  // Compare reads two snapshots; it never calls GitHub live.
+  mount(app, c, routes.compare, async ({ ctx, query }) => {
+    if (query.a.toLowerCase() === query.b.toLowerCase()) throw new ApiError(400, "bad_request", "Pick two different users to compare")
+    const side = async (login: string) => {
+      const u = await byLogin(login).catch(() => {
+        throw notFound(`${login} isn't on DevQuest yet. They need to sign in once so their stats can sync.`)
+      })
+      const snap = await loadSnapshot(c, u.id)
+      const points = await totalPoints(c, u.id)
+      const p = powerProgress(points)
+      return {
+        input: { ...achievementInput(snap), points },
+        summary: {
+          login: u.login,
+          name: u.name,
+          avatar_url: u.avatarUrl ?? `https://avatars.githubusercontent.com/u/${u.githubId}`,
+          html_url: `https://github.com/${u.login}`,
+          created_at: snap?.stats.createdAt ?? u.createdAt.toISOString(),
+          points,
+          powerLevel: p.level,
+          powerProgress: p.progressPercent,
+        },
+      }
+    }
+    const [a, b] = await Promise.all([side(query.a), side(query.b)])
+    ctx.header("Cache-Control", "public, s-maxage=300, stale-while-revalidate=3600")
+    return { a: a.summary, b: b.summary, ...compareProfiles(a.input, b.input) }
+  })
+
+  mount(app, c, routes.mePrivacy, async ({ user, body }) => {
+    await c.db.update(users).set({ showPrivateContributions: body.showPrivateContributions }).where(eq(users.id, user.id))
+    return { showPrivateContributions: body.showPrivateContributions }
   })
 
   mount(app, c, routes.userContributions, async ({ ctx, params, query }) => {

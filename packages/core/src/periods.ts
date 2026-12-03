@@ -57,3 +57,19 @@ export function periodRange(key: string): { from: string; to: string } | null {
       throw new Error(`Unknown period key: ${key}`)
   }
 }
+
+/** The key of the period of the same kind that came right before `key` (for rank-change arrows). */
+export function previousPeriodKey(key: string): string | null {
+  const range = periodRange(key)
+  if (!range) return null
+  const kind = key.split(":")[0] as PeriodKind
+  const dayBefore = new Date(`${range.from}T12:00:00Z`)
+  dayBefore.setUTCDate(dayBefore.getUTCDate() - 1)
+  return periodKey(kind, dayBefore)
+}
+
+/** Period keys that ended on `day` (YYYY-MM-DD), to be frozen into the archive. */
+export function periodsEndingOn(day: string): string[] {
+  const at = new Date(`${day}T12:00:00Z`)
+  return (["day", "week", "month", "year"] as const).map((k) => periodKey(k, at)).filter((key) => periodRange(key)!.to === day)
+}

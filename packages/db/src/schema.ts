@@ -193,6 +193,21 @@ export const lbEntries = dq.table(
   (t) => [primaryKey({ columns: [t.metric, t.periodKey, t.scope, t.userId] }), index("lb_entries_rank_idx").on(t.metric, t.periodKey, t.scope, t.rank)],
 )
 
+/** Boards frozen when their period ends: past winners and rank-change arrows. */
+export const lbArchive = dq.table(
+  "lb_archive",
+  {
+    metric: text("metric").notNull(),
+    periodKey: text("period_key").notNull(),
+    scope: text("scope").notNull(),
+    userId: text("user_id").notNull(),
+    value: bigint("value", { mode: "number" }).notNull(),
+    rank: integer("rank").notNull(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.metric, t.periodKey, t.scope, t.userId] }), index("lb_archive_rank_idx").on(t.metric, t.periodKey, t.scope, t.rank)],
+)
+
 // ───────────────────────────── Platform ─────────────────────────────
 
 export const featureFlags = dq.table("feature_flags", {

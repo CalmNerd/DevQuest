@@ -22,7 +22,7 @@ export function syncUserJob(c: Container): JobDefinition<z.infer<typeof syncUser
     concurrency: { key: (p) => p.userId, limit: 1 },
     retry: { attempts: 3, backoff: "exponential", delayMs: 30_000 },
     timeoutMs: 10 * 60_000,
-    async handler({ userId, full }) {
+    async handler({ userId, full }, ctx) {
       const [state] = await c.db.select().from(syncState).where(eq(syncState.userId, userId)).limit(1)
       let gh
       try {
@@ -86,6 +86,7 @@ export function syncUserJob(c: Container): JobDefinition<z.infer<typeof syncUser
           await tx.insert(syncState).values({ userId, ...syncSet }).onConflictDoUpdate({ target: syncState.userId, set: { ...syncSet, updatedAt: now } })
         })
         await c.cache.invalidateTag(`user:${userId}`)
+        await ctx.enqueue("points.apply", { userId }, { dedupeKey: `points:${userId}` })
       } catch (error) {
         if (error instanceof NeedsReauthError) {
           // Not retried: nothing will work until the user signs in again.

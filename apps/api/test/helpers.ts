@@ -43,7 +43,8 @@ export async function setup(fetchImpl: typeof fetch = fakeFetch(), env: Record<s
   const jobs = new MemoryJobQueue({ log: { info() {}, warn() {}, error() {} } })
   const c: Container = buildContainer(config, { fetch: fetchImpl, jobs })
   await runMigrations(c.pool)
-  await c.db.execute(sql`truncate dq.users, dq.job_runs cascade`)
+  await c.db.execute(sql`truncate dq.users, dq.job_runs, dq.lb_archive cascade`)
+  await c.db.execute(sql`delete from dq.lb_entries where period_key not like 'contract-%'`)
   const app = createApp(c)
   return { c, app, jobs }
 }
