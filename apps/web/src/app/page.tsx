@@ -8,6 +8,7 @@ import LeaderboardPreview from "@/components/layout/LeaderboardPreview"
 import Testimonials from "@/components/layout/Testimonials"
 import Footer from "@/components/layout/Footer"
 import CTA from "@/components/layout/CTA"
+import { browserApi } from "@/lib/api/browser"
 
 export default function HomePage() {
   const [isLoggedIn, setIsLoggedIn] = useState(false)
@@ -17,12 +18,9 @@ export default function HomePage() {
   useEffect(() => {
     const checkAuth = async () => {
       try {
-        const response = await fetch('/api/auth/me', {
-          credentials: 'include'
-        })
-        setIsLoggedIn(response.ok)
-      } catch (error) {
-        console.error('Error checking auth:', error)
+        await browserApi.call('me')
+        setIsLoggedIn(true)
+      } catch {
         setIsLoggedIn(false)
       } finally {
         setIsCheckingAuth(false)

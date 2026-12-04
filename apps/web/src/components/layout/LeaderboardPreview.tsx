@@ -1,9 +1,9 @@
 import { motion } from "framer-motion"
 import { Badge, Button, Card, CardContent } from "../ui"
-import { DiscordProfileDialog } from "../features/discord-profile-dialog"
 import { Trophy, Loader2 } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useState } from "react"
+import { browserApi } from "@/lib/api/browser"
 
 interface LeaderboardEntry {
     rank: number
@@ -25,21 +25,17 @@ const LeaderboardPreview = () => {
             try {
                 setIsLoading(true)
                 // Fetch top 5 users by commits for weekly period
-                const response = await fetch('/api/leaderboards?type=commits&period=weekly&limit=5')
-
-                if (!response.ok) {
-                    throw new Error('Failed to fetch leaderboard data')
-                }
-
-                const data = await response.json()
-
-                // Set the leaderboard data from API response
-                if (data.data && Array.isArray(data.data)) {
-                    setLeaderboard(data.data)
-                } else {
-                    // Fallback to empty array if data structure is unexpected
-                    setLeaderboard([])
-                }
+                const board = await browserApi.call('leaderboard', { params: { metric: 'points' }, query: { period: 'week', limit: 5 } })
+                setLeaderboard(
+                    board.items.map((e) => ({
+                        rank: e.rank,
+                        username: e.user.login,
+                        name: e.user.name,
+                        avatar_url: e.user.avatarUrl,
+                        score: e.value,
+                        metric: 'points',
+                    })),
+                )
             } catch (err) {
                 console.error('Error fetching leaderboard:', err)
                 setError(err instanceof Error ? err.message : 'Failed to load leaderboard')
@@ -102,7 +98,7 @@ const LeaderboardPreview = () => {
                                         <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
                                             {entry.rank}
                                         </div>
-                                        <DiscordProfileDialog username={entry.username} className="flex flex-1 items-center gap-4">
+                                        <Link href={`/u/${encodeURIComponent(entry.username)}`} className="flex flex-1 items-center gap-4">
                                             <img
                                                 src={entry.avatar_url || "/placeholder.png"}
                                                 alt={entry.username}
@@ -116,7 +112,7 @@ const LeaderboardPreview = () => {
                                                     {entry.score.toLocaleString()} {entry.metric}
                                                 </div>
                                             </div>
-                                        </DiscordProfileDialog>
+                                        </Link>
                                         <Trophy className="h-5 w-5 text-secondary" />
                                     </motion.div>
                                 ))}

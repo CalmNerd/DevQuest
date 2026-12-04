@@ -1,0 +1,83 @@
+import { calculateCurrentLevel, getAchievementDescription, getAchievementName, getPointsMultiplier, getVisualTier } from "./levels"
+import type { LedgerRow } from "./points"
+
+/** The numbers achievements are judged on, all read from a profile snapshot. */
+export interface AchievementInput {
+  followers: number
+  stars: number
+  contributions: number
+  languages: number
+  repositories: number
+  longestStreak: number
+  accountAgeYears: number
+  issues: number
+  pullRequests: number
+  reviews: number
+}
+
+/** Achievement code → the snapshot metric it levels on. Codes match the level-formula categories. */
+const SOURCES: Record<string, (i: AchievementInput) => number> = {
+  followers: (i) => i.followers,
+  stars: (i) => i.stars,
+  contributions: (i) => i.contributions,
+  language_diversity: (i) => i.languages,
+  repositories: (i) => i.repositories,
+  streak: (i) => i.longestStreak,
+  account_age: (i) => i.accountAgeYears,
+  issues: (i) => i.issues,
+  pull_requests: (i) => i.pullRequests,
+  reviews: (i) => i.reviews,
+}
+
+export interface Achievement {
+  code: string
+  level: number
+  name: string
+  description: string
+  tier: ReturnType<typeof getVisualTier>["tier"]
+  rarity: ReturnType<typeof getVisualTier>["rarity"]
+  value: number
+}
+
+export const ACHIEVEMENT_CODES = Object.keys(SOURCES)
+
+/** Pure: which achievement levels a snapshot has reached. */
+export function evaluateAchievements(input: AchievementInput): Achievement[] {
+  return ACHIEVEMENT_CODES.flatMap((code) => {
+    const value = Math.max(0, SOURCES[code](input) || 0)
+    const level = calculateCurrentLevel(value, code)
+    if (level < 1) return []
+    const tier = getVisualTier(level)
+    return [{ code, level, value, name: getAchievementName(code, level), description: getAchievementDescription(code, level), tier: tier.tier, rarity: tier.rarity }]
+  })
+}
+
+/** Points for one achievement level: 10 × the level's multiplier. */
+export function achievementLevelPoints(level: number): number {
+  return Math.floor(10 * getPointsMultiplier(level))
+}
+
+/**
+ * Ledger rows for achievement levels. One row per level reached, keyed `ach:<code>:<level>`,
+ * so replaying a snapshot never double-counts and a level once earned keeps its points.
+ */
+export function achievementPoints(achievements: Achievement[], at: Date): LedgerRow[] {
+  return achievements.flatMap((a) =>
+    Array.from({ length: a.level }, (_, i) => ({
+      source: "achievement" as const,
+      amount: achievementLevelPoints(i + 1),
+      ref: `ach:${a.code}:${i + 1}`,
+      occurredAt: at,
+    })),
+  )
+}
+
+export function completedYearsSince(createdAt: string | null, now = new Date()): number {
+  if (!createdAt) return 0
+  const created = new Date(createdAt)
+  if (Number.isNaN(created.getTime())) return 0
+  const years = now.getUTCFullYear() - created.getUTCFullYear()
+  const beforeAnniversary =
+    now.getUTCMonth() < created.getUTCMonth() || (now.getUTCMonth() === created.getUTCMonth() && now.getUTCDate() < created.getUTCDate())
+  return Math.max(0, beforeAnniversary ? years - 1 : years)
+}

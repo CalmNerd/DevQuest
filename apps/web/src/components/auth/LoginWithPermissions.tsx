@@ -17,9 +17,10 @@ export function LoginWithPermissions({ returnUrl = '/' }: LoginWithPermissionsPr
     setLoadingType(type)
 
     try {
-      // The server creates the OAuth state and validates the return path.
-      const params = new URLSearchParams({ returnUrl, access: includeRepoAccess ? 'repo' : 'basic' })
-      window.location.href = `/api/auth/github?${params.toString()}`
+      // The API creates the OAuth state and validates the return path. The GitHub App
+      // only asks for read-only access, so there is one sign-in flow for now.
+      void includeRepoAccess
+      window.location.href = `/api/v1/auth/github/start?${new URLSearchParams({ return: returnUrl })}`
     } catch (error) {
       console.error('Error initiating GitHub OAuth:', error)
       setIsLoading(false)
@@ -52,7 +53,7 @@ export function LoginWithPermissions({ returnUrl = '/' }: LoginWithPermissionsPr
               </li>
               <li className="flex items-start gap-2">
                 <span className="text-green-600 mt-0.5">✓</span>
-                <span>Email address</span>
+                <span>Contribution calendar</span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="text-green-600 mt-0.5">✓</span>

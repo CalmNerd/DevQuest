@@ -11,6 +11,8 @@ import type { AppEnv } from "./router"
 import { authRoutes } from "../features/auth/routes"
 import { profileRoutes } from "../features/profile/routes"
 import { platformRoutes } from "../features/platform/routes"
+import { leaderboardRoutes } from "../features/leaderboard/routes"
+import { cardRoutes } from "../features/cards/routes"
 
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"])
 
@@ -55,6 +57,8 @@ export function createApp(c: Container) {
   authRoutes(app, c)
   profileRoutes(app, c)
   platformRoutes(app, c)
+  leaderboardRoutes(app, c)
+  cardRoutes(app, c)
 
   app.notFound((ctx) => ctx.json({ error: { code: "not_found", message: "Not found" } }, 404))
   app.onError((err, ctx) => {

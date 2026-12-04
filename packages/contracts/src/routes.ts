@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { defineRoute } from "./http"
+import { defineRoute, page } from "./http"
 
 export const meUser = z.object({
   id: z.string().uuid(),
@@ -43,6 +43,63 @@ export const profileSummary = z.object({
 
 export const contributionDay = z.object({ date: z.string(), count: z.number() })
 
+export const achievement = z.object({
+  code: z.string(),
+  level: z.number(),
+  name: z.string(),
+  description: z.string(),
+  tier: z.string(),
+  rarity: z.string(),
+  unlockedAt: z.string().nullable(),
+})
+
+export const power = z.object({ points: z.number(), level: z.number(), progressPercent: z.number(), pointsToNext: z.number() })
+
+export const leaderboardMetrics = ["points", "contributions", "streak", "stars", "pull_requests", "reviews"] as const
+export const leaderboardPeriods = ["day", "week", "month", "year", "all", "rolling30"] as const
+/** Metrics that come from the latest snapshot rather than dated rows only have an all-time board. */
+export const allTimeOnlyMetrics = ["streak", "stars", "pull_requests", "reviews"] as const
+
+export const leaderboardEntry = z.object({
+  rank: z.number(),
+  value: z.number(),
+  previousRank: z.number().nullable(),
+  user: z.object({ login: z.string(), name: z.string().nullable(), avatarUrl: z.string().nullable() }),
+})
+
+export const compareSide = z.object({
+  login: z.string(),
+  name: z.string().nullable(),
+  avatar_url: z.string(),
+  html_url: z.string(),
+  created_at: z.string(),
+  points: z.number(),
+  powerLevel: z.number(),
+  powerProgress: z.number(),
+})
+
+export const cardData = z.object({
+  login: z.string(),
+  name: z.string().nullable(),
+  avatarUrl: z.string().nullable(),
+  syncedAt: z.string().nullable(),
+  stats: z.object({
+    contributions: z.number(),
+    stars: z.number(),
+    followers: z.number(),
+    pullRequests: z.number(),
+    reviews: z.number(),
+    issues: z.number(),
+    currentStreak: z.number(),
+    longestStreak: z.number(),
+  }),
+  topLanguages: z.array(z.object({ name: z.string(), bytes: z.number() })),
+  power,
+  rank: z.object({ points: z.number().nullable(), periodKey: z.string() }),
+  achievements: z.array(z.object({ code: z.string(), level: z.number(), name: z.string(), tier: z.string() })),
+})
+export type CardData = z.infer<typeof cardData>
+
 /**
  * Route map, first version. Auth's start/callback are browser redirects, not JSON, so they
  * are listed for documentation and access control only.
@@ -54,14 +111,86 @@ export const routes = {
   me: defineRoute({ method: "GET", path: "/me", access: "user", response: z.object({ user: meUser }) }),
   meSync: defineRoute({ method: "POST", path: "/me/sync", access: "user", response: z.object({ queued: z.boolean() }) }),
 
-  user: defineRoute({ method: "GET", path: "/users/:login", access: "public", params: z.object({ login: z.string().min(1).max(39) }), response: z.object({ profile: profileSummary }) }),
+  user: defineRoute({
+    method: "GET",
+    path: "/users/:login",
+    access: "public",
+    feature: "profile",
+    params: z.object({ login: z.string().min(1).max(39) }),
+    response: z.object({ profile: profileSummary, power, achievements: z.array(achievement) }),
+  }),
   userContributions: defineRoute({
     method: "GET",
     path: "/users/:login/contributions",
     access: "public",
+    feature: "profile",
     params: z.object({ login: z.string().min(1).max(39) }),
     query: z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
     response: z.object({ days: z.array(contributionDay) }),
+  }),
+
+  mePrivacy: defineRoute({
+    method: "PATCH",
+    path: "/me/privacy",
+    access: "user",
+    body: z.object({ showPrivateContributions: z.boolean() }),
+    response: z.object({ showPrivateContributions: z.boolean() }),
+  }),
+  compare: defineRoute({
+    method: "GET",
+    path: "/compare",
+    access: "public",
+    feature: "profile",
+    query: z.object({ a: z.string().min(1).max(39), b: z.string().min(1).max(39) }),
+    response: z.object({
+      a: compareSide,
+      b: compareSide,
+      metrics: z.array(z.object({ category: z.string(), label: z.string(), a: z.object({ value: z.number(), level: z.number() }), b: z.object({ value: z.number(), level: z.number() }), winner: z.enum(["a", "b", "tie"]) })),
+      wins: z.object({ a: z.number(), b: z.number(), ties: z.number() }),
+      winner: z.enum(["a", "b", "tie"]),
+    }),
+  }),
+
+  leaderboard: defineRoute({
+    method: "GET",
+    path: "/leaderboards/:metric",
+    access: "public",
+    feature: "leaderboard",
+    params: z.object({ metric: z.enum(leaderboardMetrics) }),
+    query: z.object({
+      period: z.enum(leaderboardPeriods).default("week"),
+      scope: z.string().regex(/^(global|language:[\w#+.-]{1,40})$/).default("global"),
+      cursor: z.string().optional(),
+      limit: z.coerce.number().int().min(1).max(100).default(30),
+    }),
+    response: page(leaderboardEntry).extend({ periodKey: z.string(), previousPeriodKey: z.string().nullable(), scope: z.string() }),
+  }),
+  leaderboardMe: defineRoute({
+    method: "GET",
+    path: "/leaderboards/:metric/me",
+    access: "user",
+    feature: "leaderboard",
+    params: z.object({ metric: z.enum(leaderboardMetrics) }),
+    query: z.object({ period: z.enum(leaderboardPeriods).default("week"), scope: z.string().default("global") }),
+    response: z.object({ me: leaderboardEntry.nullable(), around: z.array(leaderboardEntry), periodKey: z.string() }),
+  }),
+  leaderboardArchive: defineRoute({
+    method: "GET",
+    path: "/leaderboards/:metric/archive",
+    access: "public",
+    feature: "leaderboard",
+    params: z.object({ metric: z.enum(leaderboardMetrics) }),
+    query: z.object({ periodKey: z.string().min(3).max(20), scope: z.string().default("global"), limit: z.coerce.number().int().min(1).max(100).default(10) }),
+    response: z.object({ items: z.array(leaderboardEntry) }),
+  }),
+
+  card: defineRoute({
+    method: "GET",
+    path: "/cards/:login",
+    access: "public",
+    feature: "cards",
+    params: z.object({ login: z.string().min(1).max(39) }),
+    response: z.object({ card: cardData }),
   }),
 
   features: defineRoute({ method: "GET", path: "/features", access: "public", response: z.object({ features: z.array(feature) }) }),

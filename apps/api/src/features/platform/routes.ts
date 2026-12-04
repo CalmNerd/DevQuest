@@ -12,7 +12,7 @@ import { SCHEDULES } from "../../jobs"
 export const FEATURES = ["profile", "leaderboard", "issues", "repos", "gsoc", "cards", "games"] as const
 
 /** Jobs an admin may trigger by hand. */
-const MANUAL_JOBS = ["github.sync-due", "github.refresh-tokens", "maintenance.cleanup", "backfill.legacy-users"]
+const MANUAL_JOBS = ["github.sync-due", "github.refresh-tokens", "maintenance.cleanup", "backfill.legacy-users", "leaderboard.refresh", "leaderboard.close-period"]
 
 export function platformRoutes(app: Hono<AppEnv>, c: Container) {
   mount(app, c, routes.features, async ({ ctx }) => {

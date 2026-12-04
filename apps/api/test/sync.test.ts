@@ -92,7 +92,8 @@ describe.skipIf(!TEST_DB)("github.sync-user", () => {
     const admin = await s.app.request("/v1/features")
     expect(admin.status).toBe(200)
     const runs = await c.db.query.jobRuns.findMany()
-    expect(runs.map((r) => [r.job, r.status])).toEqual([["github.sync-user", "succeeded"]])
+    // The sync chains points.apply when it finishes.
+    expect(runs.map((r) => [r.job, r.status]).sort()).toEqual([["github.sync-user", "succeeded"], ["points.apply", "succeeded"]])
   })
 
   it("sync-due fans out to users who haven't synced in 24h", async () => {

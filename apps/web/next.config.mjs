@@ -4,9 +4,12 @@ const nextConfig = {
     unoptimized: true,
   },
   // Shared workspace packages ship TypeScript source.
-  transpilePackages: ['@devquest/api-client', '@devquest/contracts'],
+  transpilePackages: ['@devquest/api-client', '@devquest/contracts', '@devquest/cards'],
   experimental: {
     optimizePackageImports: ['lucide-react'],
+    // resvg is a native module; the card route reads its font from disk.
+    serverComponentsExternalPackages: ['@resvg/resvg-js'],
+    outputFileTracingIncludes: { '/card/[login]/[file]': ['./assets/fonts/**'] },
   },
   async headers() {
     return [
