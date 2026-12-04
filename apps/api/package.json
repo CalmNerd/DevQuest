@@ -11,7 +11,7 @@
     "dev": "tsx watch --env-file-if-exists=.env src/main.ts",
     "start": "tsx src/main.ts",
     "start:worker": "tsx src/worker.ts",
-    "seed:gsoc": "tsx src/scripts/seed-gsoc.ts",
+    "seed:gsoc": "tsx --env-file-if-exists=.env src/scripts/seed-gsoc.ts",
     "bench:discovery": "tsx src/scripts/bench-discovery.ts",
     "migrate": "pnpm --filter @devquest/db migrate",
     "typecheck": "tsc --noEmit",
