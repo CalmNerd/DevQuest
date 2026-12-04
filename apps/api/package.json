@@ -1,0 +1,49 @@
+{
+  "name": "@devquest/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/composition-root.ts",
+    "./worker": "./src/worker.ts"
+  },
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=.env src/main.ts",
+    "start": "tsx src/main.ts",
+    "start:worker": "tsx src/worker.ts",
+    "migrate": "pnpm --filter @devquest/db migrate",
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@devquest/cache-memory": "workspace:*",
+    "@devquest/cache-upstash": "workspace:*",
+    "@devquest/config": "workspace:*",
+    "@devquest/contracts": "workspace:*",
+    "@devquest/core": "workspace:*",
+    "@devquest/db": "workspace:*",
+    "@devquest/flags-db": "workspace:*",
+    "@devquest/flags-memory": "workspace:*",
+    "@devquest/github": "workspace:*",
+    "@devquest/jobs-memory": "workspace:*",
+    "@devquest/jobs-pgboss": "workspace:*",
+    "@devquest/leaderboard-memory": "workspace:*",
+    "@devquest/leaderboard-postgres": "workspace:*",
+    "@devquest/ports": "workspace:*",
+    "@hono/node-server": "1.19.19",
+    "@sentry/node": "9.47.2",
+    "drizzle-orm": "0.44.5",
+    "hono": "4.13.18",
+    "pino": "9.14.0",
+    "tsx": "4.20.5",
+    "zod": "3.25.76",
+    "pg": "8.16.3"
+  },
+  "devDependencies": {
+    "@types/node": "22.18.4",
+    "typescript": "5.9.2",
+    "vitest": "3.2.7",
+    "@types/pg": "8.15.5"
+  }
+}

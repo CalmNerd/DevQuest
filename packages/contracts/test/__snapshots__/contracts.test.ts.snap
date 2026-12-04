@@ -1,0 +1,18 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`route contracts > route map is stable (schema snapshot: a breaking change shows up here) 1`] = `
+{
+  "adminFlags": "GET /admin/flags [admin]",
+  "adminJobs": "GET /admin/jobs [admin]",
+  "adminRunJob": "POST /admin/jobs/:name/run [admin]",
+  "adminSetFlag": "PATCH /admin/flags [admin]",
+  "authCallback": "GET /auth/github/callback [public]",
+  "authStart": "GET /auth/github/start [public]",
+  "features": "GET /features [public]",
+  "logout": "POST /auth/logout [user]",
+  "me": "GET /me [user]",
+  "meSync": "POST /me/sync [user]",
+  "user": "GET /users/:login [public]",
+  "userContributions": "GET /users/:login/contributions [public]",
+}
+`;

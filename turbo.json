@@ -1,0 +1,41 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "globalEnv": [
+    "NODE_ENV",
+    "CI"
+  ],
+  "tasks": {
+    "build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        ".next/**",
+        "!.next/cache/**",
+        "dist/**"
+      ],
+      "env": [
+        "NEXT_PUBLIC_*"
+      ],
+      "passThroughEnv": [
+        "DATABASE_URL",
+        "ENCRYPTION_KEY",
+        "API_ORIGIN",
+        "PROXY_SECRET"
+      ]
+    },
+    "lint": {},
+    "typecheck": {},
+    "test": {
+      "env": [
+        "TEST_DATABASE_URL",
+        "TEST_UPSTASH_URL",
+        "TEST_UPSTASH_TOKEN"
+      ]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    }
+  }
+}

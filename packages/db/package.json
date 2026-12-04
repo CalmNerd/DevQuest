@@ -1,0 +1,31 @@
+{
+  "name": "@devquest/db",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/schema.ts",
+    "./migrate": "./src/migrate.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "generate": "drizzle-kit generate",
+    "migrate": "tsx --env-file-if-exists=../../apps/api/.env src/cli-migrate.ts",
+    "check:drift": "drizzle-kit generate --name drift-check && test -z \"$(git status --porcelain -- migrations)\" || (echo \"Schema changed without a committed migration. Run pnpm db:generate.\" && exit 1)"
+  },
+  "dependencies": {
+    "drizzle-orm": "0.44.5",
+    "pg": "8.16.3",
+    "tsx": "4.20.5"
+  },
+  "devDependencies": {
+    "@types/node": "22.18.4",
+    "typescript": "5.9.2",
+    "vitest": "3.2.7",
+    "drizzle-kit": "0.31.4",
+    "@types/pg": "8.15.5"
+  }
+}
