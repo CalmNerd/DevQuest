@@ -25,7 +25,7 @@ describe.skipIf(!TEST_DB)("phase 4: games, duels, GSoC prep", () => {
   async function boot(fetchImpl = fakeFetch()) {
     const s = await setup(fetchImpl)
     c = s.c
-    for (const f of ["games", "gsoc", "leaderboard", "cards"]) await c.flags.set(f, true)
+    for (const f of ["games", "gsoc", "leaderboard", "cards", "profile"]) await c.flags.set(f, true)
     return s
   }
 
