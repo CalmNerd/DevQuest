@@ -12,6 +12,8 @@ const data: CardData = {
   power: { points: 500, level: 3, progressPercent: 40, pointsToNext: 60 },
   rank: { points: 4, periodKey: "all" },
   achievements: [],
+  game: { rating: 1612, games: 9, wins: 6, rank: 3, bestDaily: 210 },
+  gsoc: { orgs: ["Python <Software> Foundation", "Jenkins"], prs: 4, mergedPrs: 2, issues: 3, reviews: 1 },
 }
 
 describe("cards", () => {
@@ -21,6 +23,16 @@ describe("cards", () => {
       expect(svg.startsWith("<svg")).toBe(true)
       expect(svg).not.toContain("<script>")
     }
+  })
+
+  it("renders the game and GSoC variants, with and without data", () => {
+    const game = renderCard("game", data, cardOptions.parse({}))!
+    expect(game).toContain("1,612")
+    expect(game).toContain("6/9")
+    const gsoc = renderCard("gsoc", data, cardOptions.parse({}))!
+    expect(gsoc).toContain("Python &lt;Software&gt; Foundation")
+    expect(renderCard("game", { ...data, game: null }, cardOptions.parse({}))).toContain("No ranked duels yet")
+    expect(renderCard("gsoc", { ...data, gsoc: null }, cardOptions.parse({}))).toContain("No target organizations")
   })
 
   it("validates options and hides rows", () => {

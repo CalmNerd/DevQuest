@@ -21,6 +21,7 @@ const METRIC_LABELS: Record<Metric, string> = {
   stars: 'Stars',
   pull_requests: 'Pull requests',
   reviews: 'Reviews',
+  game_rating: 'Duel rating',
 }
 const PERIOD_LABELS: Record<Period, string> = { day: 'Today', week: 'This week', month: 'This month', year: 'This year', rolling30: 'Last 30 days', all: 'All time' }
 
@@ -78,7 +79,9 @@ export default async function LeaderboardsPage({ searchParams }: { searchParams:
   const allTimeOnly = (allTimeOnlyMetrics as readonly string[]).includes(metric)
   const period = allTimeOnly ? 'all' : pick(searchParams.period, leaderboardPeriods, 'week')
   const language = searchParams.language?.slice(0, 40)
-  const scope = language ? `language:${language}` : 'global'
+  const aspirants = !language && searchParams.scope === 'gsoc'
+  const scope = language ? `language:${language}` : aspirants ? 'gsoc' : 'global'
+  const scopeParam = aspirants ? 'gsoc' : undefined
   const cursor = searchParams.cursor
 
   const api = publicApi({ revalidate: 60, tags: ['leaderboard'] })
@@ -106,7 +109,7 @@ export default async function LeaderboardsPage({ searchParams }: { searchParams:
         <div>
           <h1 className="text-3xl font-bold">Leaderboards</h1>
           <p className="text-muted-foreground">
-            {language ? `${language} developers` : 'Everyone on DevQuest'}, ranked by {METRIC_LABELS[metric].toLowerCase()}. Updated every 15 minutes.
+            {language ? `${language} developers` : aspirants ? 'GSoC aspirants (people with target organizations)' : 'Everyone on DevQuest'}, ranked by {METRIC_LABELS[metric].toLowerCase()}. Updated every 15 minutes.
           </p>
         </div>
 
@@ -114,7 +117,7 @@ export default async function LeaderboardsPage({ searchParams }: { searchParams:
           {leaderboardMetrics.map((m) => (
             <Link
               key={m}
-              href={href({ metric: m, period: (allTimeOnlyMetrics as readonly string[]).includes(m) ? undefined : period, language })}
+              href={href({ metric: m, period: (allTimeOnlyMetrics as readonly string[]).includes(m) ? undefined : period, language, scope: scopeParam })}
               className={cn('rounded-full border px-3 py-1 text-sm', m === metric ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}
             >
               {METRIC_LABELS[m]}
@@ -126,12 +129,22 @@ export default async function LeaderboardsPage({ searchParams }: { searchParams:
             {leaderboardPeriods.map((p) => (
               <Link
                 key={p}
-                href={href({ metric, period: p, language })}
+                href={href({ metric, period: p, language, scope: scopeParam })}
                 className={cn('rounded-md px-3 py-1 text-sm', p === period ? 'bg-muted font-medium' : 'text-muted-foreground hover:bg-muted')}
               >
                 {PERIOD_LABELS[p]}
               </Link>
             ))}
+          </nav>
+        )}
+        {!language && (
+          <nav className="flex gap-2 text-sm" aria-label="Scope">
+            <Link href={href({ metric, period })} className={cn('rounded-md px-3 py-1', !aspirants ? 'bg-muted font-medium' : 'text-muted-foreground hover:bg-muted')}>
+              Everyone
+            </Link>
+            <Link href={href({ metric, period, scope: 'gsoc' })} className={cn('rounded-md px-3 py-1', aspirants ? 'bg-muted font-medium' : 'text-muted-foreground hover:bg-muted')}>
+              GSoC aspirants
+            </Link>
           </nav>
         )}
         {language && (
@@ -171,9 +184,9 @@ export default async function LeaderboardsPage({ searchParams }: { searchParams:
               </ol>
             )}
             <div className="mt-4 flex justify-between text-sm">
-              {cursor ? <Link className="underline" href={href({ metric, period, language })}>Back to top</Link> : <span />}
+              {cursor ? <Link className="underline" href={href({ metric, period, language, scope: scopeParam })}>Back to top</Link> : <span />}
               {board?.nextCursor && (
-                <Link className="underline" href={href({ metric, period, language, cursor: board.nextCursor })}>
+                <Link className="underline" href={href({ metric, period, language, scope: scopeParam, cursor: board.nextCursor })}>
                   Next 30
                 </Link>
               )}

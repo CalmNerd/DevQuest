@@ -81,3 +81,24 @@ export function completedYearsSince(createdAt: string | null, now = new Date()):
     now.getUTCMonth() < created.getUTCMonth() || (now.getUTCMonth() === created.getUTCMonth() && now.getUTCDate() < created.getUTCDate())
   return Math.max(0, beforeAnniversary ? years - 1 : years)
 }
+
+/**
+ * One-off achievements unlocked by an event rather than a snapshot metric. They live only
+ * in user_achievements, and their points are a single ledger row keyed by the code.
+ */
+export const EVENT_ACHIEVEMENTS: Record<string, { name: string; description: string; tier: Achievement["tier"]; rarity: Achievement["rarity"]; points: number }> = {
+  gsoc_first_pr: {
+    name: "First PR to a GSoC org",
+    description: "Opened a pull request to a Google Summer of Code organization you are preparing for",
+    tier: "gold",
+    rarity: "rare",
+    points: 50,
+  },
+  duel_first_win: {
+    name: "First duel win",
+    description: "Won a ranked duel",
+    tier: "silver",
+    rarity: "common",
+    points: 20,
+  },
+}

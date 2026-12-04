@@ -2,7 +2,7 @@ import * as Sentry from "@sentry/node"
 import type pg from "pg"
 import { jobRuns, createDb, createPool, type Database } from "@devquest/db"
 import type { BackendEnv } from "@devquest/config"
-import type { Cache, Flags, IssueSource, IssueStateReader, JobQueue, Leaderboard, RepoSource, RepoStatsReader } from "@devquest/ports"
+import type { Cache, Flags, IssueSource, IssueStateReader, JobQueue, Leaderboard, Realtime, RepoSource, RepoStatsReader } from "@devquest/ports"
 import { TokenBroker, TokenCipher } from "@devquest/github"
 import { MemoryCache } from "@devquest/cache-memory"
 import { UpstashCache } from "@devquest/cache-upstash"
@@ -12,6 +12,8 @@ import { MemoryJobQueue } from "@devquest/jobs-memory"
 import { PgBossJobQueue } from "@devquest/jobs-pgboss"
 import { PostgresLeaderboard } from "@devquest/leaderboard-postgres"
 import { MemoryLeaderboard } from "@devquest/leaderboard-memory"
+import { MemoryRealtime } from "@devquest/realtime-memory"
+import { PostgresRealtime } from "@devquest/realtime-postgres"
 import { eq } from "drizzle-orm"
 import { GitHubIssueStateReader, GitHubLabelIssueSource, GitHubRepoSource, GitHubRepoStatsReader, type ClientFactory } from "@devquest/discovery-github"
 import { AlgoraIssueSource } from "@devquest/issues-algora"
@@ -37,6 +39,8 @@ export interface Container {
   /** fetch used for GitHub OAuth and REST/GraphQL; replaced in tests. */
   fetch: typeof fetch
   discovery: Discovery
+  /** Pub/sub for live features (duels). */
+  realtime: Realtime
 }
 
 /** Discovery adapters (phase 3): one per source. Crawls run on the app's public installations. */
@@ -51,6 +55,7 @@ export interface ContainerOverrides {
   fetch?: typeof fetch
   jobs?: JobQueue
   discovery?: Partial<Discovery>
+  realtime?: Realtime
 }
 
 export function buildContainer(env: BackendEnv, overrides: ContainerOverrides = {}): Container {
@@ -115,7 +120,13 @@ export function buildContainer(env: BackendEnv, overrides: ContainerOverrides = 
     repoStats: overrides.discovery?.repoStats ?? new GitHubRepoStatsReader(appClient),
   }
 
-  const container: Container = { env, log, pool, db, jobs, cache, flags, leaderboard, cipher, broker, fetch: fetchImpl, discovery }
+  const realtime: Realtime =
+    overrides.realtime ??
+    (env.REALTIME_DRIVER === "postgres"
+      ? new PostgresRealtime({ connectionString: env.DATABASE_URL, pool, log: { warn: (m: string) => log.warn(m) } })
+      : new MemoryRealtime())
+
+  const container: Container = { env, log, pool, db, jobs, cache, flags, leaderboard, cipher, broker, fetch: fetchImpl, discovery, realtime }
   registerJobs(container, audit)
   return container
 }

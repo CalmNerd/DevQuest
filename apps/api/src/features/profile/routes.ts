@@ -1,7 +1,7 @@
 import type { Hono } from "hono"
 import { and, asc, between, eq, sql } from "drizzle-orm"
 import { routes } from "@devquest/contracts"
-import { compareProfiles, evaluateAchievements, powerProgress } from "@devquest/core"
+import { compareProfiles, EVENT_ACHIEVEMENTS, evaluateAchievements, powerProgress } from "@devquest/core"
 import { contributionDays, profileSnapshots, syncState, userAchievements, users } from "@devquest/db"
 import { achievementInput, loadSnapshot, totalPoints } from "./metrics"
 import type { Container } from "../../composition-root"
@@ -37,6 +37,10 @@ export function profileRoutes(app: Hono<AppEnv>, c: Container) {
       rarity: a.rarity,
       unlockedAt: unlockedAt.get(a.code) ?? null,
     }))
+    for (const row of unlocked) {
+      const def = EVENT_ACHIEVEMENTS[row.code]
+      if (def) achievements.push({ code: row.code, level: 1, name: def.name, description: def.description, tier: def.tier, rarity: def.rarity, unlockedAt: row.unlockedAt.toISOString() })
+    }
     ctx.header("Cache-Control", "public, s-maxage=300, stale-while-revalidate=3600")
     return {
       power: powerOf(await totalPoints(c, u.id)),

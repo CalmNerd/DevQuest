@@ -37,6 +37,8 @@ async function proxy(request: NextRequest, { params }: { params: { path: string[
     body: hasBody ? await request.arrayBuffer() : undefined,
     redirect: 'manual',
     cache: 'no-store',
+    // Closing the browser tab ends long-lived responses (duel event streams) upstream too.
+    signal: request.signal,
   })
 
   const out = new Headers()

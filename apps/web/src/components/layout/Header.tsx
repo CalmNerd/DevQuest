@@ -36,6 +36,7 @@ const Header = () => {
         { href: '/leaderboards', label: 'Leaderboards' },
         { href: '/compare', label: 'Compare' },
         { href: '/gsoc', label: 'GSoC' },
+        { href: '/games', label: 'Games' },
         { href: '/repositories', label: 'Explore Repos' },
         { href: '/issues', label: 'Hunt Issues' },
     ]

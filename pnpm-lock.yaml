@@ -48,6 +48,9 @@ importers:
       '@devquest/flags-memory':
         specifier: workspace:*
         version: link:../../packages/adapters/flags-memory
+      '@devquest/games':
+        specifier: workspace:*
+        version: link:../../packages/games
       '@devquest/github':
         specifier: workspace:*
         version: link:../../packages/github
@@ -69,6 +72,12 @@ importers:
       '@devquest/ports':
         specifier: workspace:*
         version: link:../../packages/ports
+      '@devquest/realtime-memory':
+        specifier: workspace:*
+        version: link:../../packages/adapters/realtime-memory
+      '@devquest/realtime-postgres':
+        specifier: workspace:*
+        version: link:../../packages/adapters/realtime-postgres
       '@hono/node-server':
         specifier: 1.19.19
         version: 1.19.19(hono@4.13.18)
@@ -488,6 +497,44 @@ importers:
         specifier: 3.2.7
         version: 3.2.7(@types/node@22.18.4)(jiti@2.7.0)(lightningcss@1.30.1)(tsx@4.20.5)
 
+  packages/adapters/realtime-memory:
+    dependencies:
+      '@devquest/ports':
+        specifier: workspace:*
+        version: link:../../ports
+    devDependencies:
+      '@types/node':
+        specifier: 22.18.4
+        version: 22.18.4
+      typescript:
+        specifier: 5.9.2
+        version: 5.9.2
+      vitest:
+        specifier: 3.2.7
+        version: 3.2.7(@types/node@22.18.4)(jiti@2.7.0)(lightningcss@1.30.1)(tsx@4.20.5)
+
+  packages/adapters/realtime-postgres:
+    dependencies:
+      '@devquest/ports':
+        specifier: workspace:*
+        version: link:../../ports
+      pg:
+        specifier: 8.16.3
+        version: 8.16.3
+    devDependencies:
+      '@types/node':
+        specifier: 22.18.4
+        version: 22.18.4
+      '@types/pg':
+        specifier: 8.15.5
+        version: 8.15.5
+      typescript:
+        specifier: 5.9.2
+        version: 5.9.2
+      vitest:
+        specifier: 3.2.7
+        version: 3.2.7(@types/node@22.18.4)(jiti@2.7.0)(lightningcss@1.30.1)(tsx@4.20.5)
+
   packages/api-client:
     dependencies:
       '@devquest/contracts':
@@ -591,6 +638,18 @@ importers:
       drizzle-kit:
         specifier: 0.31.4
         version: 0.31.4
+      typescript:
+        specifier: 5.9.2
+        version: 5.9.2
+      vitest:
+        specifier: 3.2.7
+        version: 3.2.7(@types/node@22.18.4)(jiti@2.7.0)(lightningcss@1.30.1)(tsx@4.20.5)
+
+  packages/games:
+    devDependencies:
+      '@types/node':
+        specifier: 22.18.4
+        version: 22.18.4
       typescript:
         specifier: 5.9.2
         version: 5.9.2

@@ -40,6 +40,7 @@ export const DRIVERS = {
   cache: ["memory", "upstash"] as const,
   flags: ["db", "memory"] as const,
   leaderboard: ["postgres", "memory"] as const,
+  realtime: ["postgres", "memory"] as const,
 }
 
 export const backendEnvSchema = z
@@ -72,6 +73,8 @@ export const backendEnvSchema = z
     CACHE_DRIVER: z.enum(DRIVERS.cache).default("memory"),
     FLAGS_DRIVER: z.enum(DRIVERS.flags).default("db"),
     LEADERBOARD_DRIVER: z.enum(DRIVERS.leaderboard).default("postgres"),
+    /** postgres = LISTEN/NOTIFY, so the API and worker processes see each other's events. */
+    REALTIME_DRIVER: z.enum(DRIVERS.realtime).default("postgres"),
 
     UPSTASH_REDIS_REST_URL: z.string().url().optional(),
     UPSTASH_REDIS_REST_TOKEN: z.string().optional(),

@@ -1,6 +1,6 @@
 import { and, between, eq, gte, sql } from "drizzle-orm"
 import { periodKey, periodRange, type PeriodKind } from "@devquest/core"
-import { contributionDays, pointsLedger, profileSnapshots, users } from "@devquest/db"
+import { contributionDays, gsocTargets, pointsLedger, profileSnapshots, ratings, users } from "@devquest/db"
 import { allTimeOnlyMetrics, type leaderboardMetrics } from "@devquest/contracts"
 import type { Container } from "../../composition-root"
 
@@ -66,6 +66,15 @@ export async function computeBoard(c: Container, metric: Metric, key: string, no
 
   // Snapshot metrics: all-time only.
   if (key !== "all") return []
+  if (metric === "game_rating") {
+    // Anyone who has played a ranked duel; the UI marks ratings with few games as provisional.
+    const rows = await c.db
+      .select({ userId: ratings.userId, value: sql<number>`round(${ratings.rating})::int`, language: lang })
+      .from(ratings)
+      .leftJoin(profileSnapshots, eq(profileSnapshots.userId, ratings.userId))
+      .where(gte(ratings.games, PROVISIONAL_GAMES))
+    return rows.map((r) => ({ ...r, value: Number(r.value) }))
+  }
   const field = { streak: "currentStreak", stars: null, pull_requests: "pullRequests", reviews: "reviews" }[metric]
   const value = field ? sql<number>`coalesce((${profileSnapshots.stats}->>${field})::int, 0)` : sql<number>`${profileSnapshots.stars}`
   const rows = await c.db
@@ -75,11 +84,21 @@ export async function computeBoard(c: Container, metric: Metric, key: string, no
   return rows.map((r) => ({ ...r, value: Number(r.value) })).filter((r) => r.value > 0)
 }
 
-/** Splits rows into the scopes they belong to: global, and language:<top language>. */
-export function byScope(rows: BoardRow[]): Map<string, { userId: string; value: number }[]> {
-  const out = new Map<string, { userId: string; value: number }[]>([["global", []]])
+/** A rating shows on the board after this many ranked duels. */
+export const PROVISIONAL_GAMES = 1
+
+/** Users preparing for GSoC: anyone with at least one target org. */
+export async function gsocAspirants(c: Container): Promise<Set<string>> {
+  const rows = await c.db.selectDistinct({ userId: gsocTargets.userId }).from(gsocTargets)
+  return new Set(rows.map((r) => r.userId))
+}
+
+/** Splits rows into the scopes they belong to: global, gsoc (aspirants), and language:<top language>. */
+export function byScope(rows: BoardRow[], aspirants: Set<string> = new Set()): Map<string, { userId: string; value: number }[]> {
+  const out = new Map<string, { userId: string; value: number }[]>([["global", []], ["gsoc", []]])
   for (const r of rows) {
     out.get("global")!.push({ userId: r.userId, value: r.value })
+    if (aspirants.has(r.userId)) out.get("gsoc")!.push({ userId: r.userId, value: r.value })
     if (r.language) {
       const scope = `language:${r.language}`
       if (!out.has(scope)) out.set(scope, [])

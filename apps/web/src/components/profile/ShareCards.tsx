@@ -7,6 +7,8 @@ const VARIANTS = [
   ['stats', 'Stats'],
   ['streak', 'Streak'],
   ['languages', 'Languages'],
+  ['game', 'Games'],
+  ['gsoc', 'GSoC prep'],
 ] as const
 
 /** Preview of the README cards with a copy button for the Markdown snippet. */

@@ -1,6 +1,7 @@
 import { z } from "zod"
 import { defineRoute, page } from "./http"
 import { discoveryRoutes } from "./discovery"
+import { gameRoutes } from "./games"
 
 export const meUser = z.object({
   id: z.string().uuid(),
@@ -56,10 +57,12 @@ export const achievement = z.object({
 
 export const power = z.object({ points: z.number(), level: z.number(), progressPercent: z.number(), pointsToNext: z.number() })
 
-export const leaderboardMetrics = ["points", "contributions", "streak", "stars", "pull_requests", "reviews"] as const
+export const leaderboardMetrics = ["points", "contributions", "streak", "stars", "pull_requests", "reviews", "game_rating"] as const
 export const leaderboardPeriods = ["day", "week", "month", "year", "all", "rolling30"] as const
 /** Metrics that come from the latest snapshot rather than dated rows only have an all-time board. */
-export const allTimeOnlyMetrics = ["streak", "stars", "pull_requests", "reviews"] as const
+export const allTimeOnlyMetrics = ["streak", "stars", "pull_requests", "reviews", "game_rating"] as const
+/** Board scopes: everyone, a top language, or users preparing for GSoC (they picked target orgs). */
+export const leaderboardScope = z.string().regex(/^(global|gsoc|language:[\w#+.-]{1,40})$/)
 
 export const leaderboardEntry = z.object({
   rank: z.number(),
@@ -98,6 +101,10 @@ export const cardData = z.object({
   power,
   rank: z.object({ points: z.number().nullable(), periodKey: z.string() }),
   achievements: z.array(z.object({ code: z.string(), level: z.number(), name: z.string(), tier: z.string() })),
+  /** Ranked duel rating, null until the first duel. */
+  game: z.object({ rating: z.number(), games: z.number(), wins: z.number(), rank: z.number().nullable(), bestDaily: z.number().nullable() }).nullable(),
+  /** GSoC prep progress over the user's target orgs, null without targets. */
+  gsoc: z.object({ orgs: z.array(z.string()), prs: z.number(), mergedPrs: z.number(), issues: z.number(), reviews: z.number() }).nullable(),
 })
 export type CardData = z.infer<typeof cardData>
 
@@ -160,7 +167,7 @@ export const routes = {
     params: z.object({ metric: z.enum(leaderboardMetrics) }),
     query: z.object({
       period: z.enum(leaderboardPeriods).default("week"),
-      scope: z.string().regex(/^(global|language:[\w#+.-]{1,40})$/).default("global"),
+      scope: leaderboardScope.default("global"),
       cursor: z.string().optional(),
       limit: z.coerce.number().int().min(1).max(100).default(30),
     }),
@@ -209,6 +216,7 @@ export const routes = {
   adminSetFlag: defineRoute({ method: "PATCH", path: "/admin/flags", access: "admin", body: z.object({ key: z.string().min(1), enabled: z.boolean() }), response: z.object({ ok: z.literal(true) }) }),
 
   ...discoveryRoutes,
+  ...gameRoutes,
 } as const
 
 export type Routes = typeof routes

@@ -5,7 +5,7 @@ import { periodsEndingOn } from "@devquest/core"
 import { lbArchive, lbEntries } from "@devquest/db"
 import type { JobDefinition } from "@devquest/ports"
 import type { Container } from "../../composition-root"
-import { byScope, computeBoard, currentPeriodKey, isAllTimeOnly, PERIOD_KINDS } from "./compute"
+import { byScope, computeBoard, currentPeriodKey, gsocAspirants, isAllTimeOnly, PERIOD_KINDS } from "./compute"
 
 const empty = z.object({}).passthrough() as unknown as z.ZodType<Record<string, never>>
 
@@ -17,12 +17,13 @@ export function leaderboardRefreshJob(c: Container): JobDefinition<Record<string
     concurrency: { limit: 1 },
     async handler(_p, ctx) {
       const now = new Date()
+      const aspirants = await gsocAspirants(c)
       let boards = 0
       for (const metric of leaderboardMetrics) {
         for (const kind of PERIOD_KINDS) {
           if (isAllTimeOnly(metric) && kind !== "all") continue
           const key = currentPeriodKey(kind, now)
-          for (const [scope, rows] of byScope(await computeBoard(c, metric, key, now))) {
+          for (const [scope, rows] of byScope(await computeBoard(c, metric, key, now), aspirants)) {
             await c.leaderboard.replace({ metric, period: key, scope }, rows)
             boards++
           }
@@ -48,10 +49,11 @@ export function leaderboardClosePeriodJob(c: Container): JobDefinition<z.infer<t
     async handler({ day }, ctx) {
       const yesterday = day ?? new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
       const keys = periodsEndingOn(yesterday)
+      const aspirants = await gsocAspirants(c)
       for (const key of keys) {
         for (const metric of leaderboardMetrics) {
           if (isAllTimeOnly(metric)) continue
-          for (const [scope, rows] of byScope(await computeBoard(c, metric, key))) {
+          for (const [scope, rows] of byScope(await computeBoard(c, metric, key), aspirants)) {
             const ranked = [...rows].sort((a, b) => b.value - a.value || a.userId.localeCompare(b.userId))
             await c.db.transaction(async (tx) => {
               await tx.delete(lbArchive).where(and(eq(lbArchive.metric, metric), eq(lbArchive.periodKey, key), eq(lbArchive.scope, scope)))

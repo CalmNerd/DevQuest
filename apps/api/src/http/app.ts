@@ -16,6 +16,9 @@ import { cardRoutes } from "../features/cards/routes"
 import { issueRoutes } from "../features/issues/routes"
 import { repoRoutes } from "../features/repos/routes"
 import { gsocRoutes } from "../features/gsoc/routes"
+import { gsocPrepRoutes } from "../features/gsoc/prep"
+import { sessionRoutes } from "../features/games/sessions"
+import { duelRoutes } from "../features/games/duels"
 
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"])
 
@@ -65,6 +68,9 @@ export function createApp(c: Container) {
   issueRoutes(app, c)
   repoRoutes(app, c)
   gsocRoutes(app, c)
+  gsocPrepRoutes(app, c)
+  sessionRoutes(app, c)
+  duelRoutes(app, c)
 
   app.notFound((ctx) => ctx.json({ error: { code: "not_found", message: "Not found" } }, 404))
   app.onError((err, ctx) => {

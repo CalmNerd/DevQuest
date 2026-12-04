@@ -119,10 +119,43 @@ function languagesCard(d: CardData, o: CardOptions): string {
 ${legend || `<text x="24" y="92" class="label">No language data yet</text>`}`)
 }
 
+function gameCard(d: CardData, o: CardOptions): string {
+  const t = THEMES[o.theme]
+  const name = d.name ?? d.login
+  const g = d.game
+  const col = (x: number, value: string, label: string) =>
+    `<text x="${x}" y="88" class="big" text-anchor="middle">${value}</text><text x="${x}" y="112" class="label" text-anchor="middle">${label}</text>`
+  const body = g
+    ? `${col(90, fmt(g.rating), "Duel rating")}
+<line x1="170" y1="60" x2="170" y2="120" stroke="${t.border}"/>
+${col(237, g.rank ? `#${fmt(g.rank)}` : "–", "Ranked")}
+<line x1="305" y1="60" x2="305" y2="120" stroke="${t.border}"/>
+${col(385, `${g.wins}/${g.games}`, "Duels won")}
+${g.bestDaily !== null ? `<text x="24" y="140" class="foot">Best daily challenge score: ${fmt(g.bestDaily)}</text>` : ""}`
+    : `<text x="24" y="88" class="label">No ranked duels yet. Play at DevQuest Games.</text>`
+  return frame(475, 155, o.theme, `${name}'s DevQuest games`, `<text x="24" y="38" class="title">${escapeXml(name)} · games</text>\n${body}`)
+}
+
+function gsocCard(d: CardData, o: CardOptions): string {
+  const t = THEMES[o.theme]
+  const name = d.name ?? d.login
+  const g = d.gsoc
+  if (!g) return frame(475, 110, o.theme, `${name}'s GSoC prep`, `<text x="24" y="38" class="title">${escapeXml(name)} · GSoC prep</text><text x="24" y="76" class="label">No target organizations picked yet.</text>`)
+  const cells: [string, number][] = [["PRs", g.prs], ["Merged", g.mergedPrs], ["Issues", g.issues], ["Reviews", g.reviews]]
+  const cols = cells.map(([label, v], i) => `<text x="${70 + i * 110}" y="92" class="big" text-anchor="middle">${fmt(v)}</text><text x="${70 + i * 110}" y="114" class="label" text-anchor="middle">${label}</text>`).join("\n")
+  const orgs = g.orgs.slice(0, 3).join(", ") + (g.orgs.length > 3 ? ` +${g.orgs.length - 3}` : "")
+  return frame(475, 160, o.theme, `${name}'s GSoC prep`, `<text x="24" y="38" class="title">${escapeXml(name)} · GSoC prep</text>
+<text x="24" y="58" class="label" fill="${t.muted}">${escapeXml(orgs)}</text>
+${cols}
+<text x="24" y="145" class="foot">Activity in target organizations, counted by DevQuest</text>`)
+}
+
 export const CARD_VARIANTS: Record<string, Renderer> = {
   stats: statsCard,
   streak: streakCard,
   languages: languagesCard,
+  game: gameCard,
+  gsoc: gsocCard,
 }
 export type CardVariant = keyof typeof CARD_VARIANTS
 
