@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm"
 import { parseBackendEnv } from "@devquest/config"
 import { runMigrations } from "@devquest/db"
 import { MemoryJobQueue } from "@devquest/jobs-memory"
-import { buildContainer, createApp, type Container } from "../src/composition-root"
+import { buildContainer, createApp, type Container, type ContainerOverrides } from "../src/composition-root"
 
 export const TEST_DB = process.env.TEST_DATABASE_URL
 export const WEB = "http://localhost:3000"
@@ -25,7 +25,7 @@ export function fakeFetch(...handlers: FakeRoute[]): typeof fetch {
 export const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } })
 
-export async function setup(fetchImpl: typeof fetch = fakeFetch(), env: Record<string, string> = {}) {
+export async function setup(fetchImpl: typeof fetch = fakeFetch(), env: Record<string, string> = {}, discovery: ContainerOverrides["discovery"] = {}) {
   const config = parseBackendEnv({
     NODE_ENV: "test",
     LOG_LEVEL: "fatal",
@@ -41,9 +41,9 @@ export async function setup(fetchImpl: typeof fetch = fakeFetch(), env: Record<s
     ...env,
   })
   const jobs = new MemoryJobQueue({ log: { info() {}, warn() {}, error() {} } })
-  const c: Container = buildContainer(config, { fetch: fetchImpl, jobs })
+  const c: Container = buildContainer(config, { fetch: fetchImpl, jobs, discovery })
   await runMigrations(c.pool)
-  await c.db.execute(sql`truncate dq.users, dq.job_runs, dq.lb_archive cascade`)
+  await c.db.execute(sql`truncate dq.users, dq.job_runs, dq.lb_archive, dq.gsoc_orgs, dq.repos, dq.issues, dq.source_health cascade`)
   await c.db.execute(sql`delete from dq.lb_entries where period_key not like 'contract-%'`)
   const app = createApp(c)
   return { c, app, jobs }

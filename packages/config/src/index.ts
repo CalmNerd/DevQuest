@@ -80,6 +80,14 @@ export const backendEnvSchema = z
     LEGACY_ENCRYPTION_KEY: hex32.optional(),
 
     SENTRY_DSN: z.string().url().optional(),
+
+    /** Algora org handles whose bounties are ingested (comma-separated). */
+    ALGORA_ORGS: z
+      .string()
+      .default("")
+      .transform((s) => s.split(",").map((x) => x.trim()).filter((x) => /^[\w.-]{1,64}$/.test(x))),
+    /** Folder with gsoc_<year>.json files for gsoc.import-year (the one-time seed and new years). */
+    GSOC_DATA_DIR: z.string().default("data/gsoc"),
   })
   .superRefine((env, ctx) => {
     if (env.CACHE_DRIVER === "upstash" && (!env.UPSTASH_REDIS_REST_URL || !env.UPSTASH_REDIS_REST_TOKEN)) {

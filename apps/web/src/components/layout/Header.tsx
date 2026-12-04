@@ -35,8 +35,9 @@ const Header = () => {
     const navLinks = [
         { href: '/leaderboards', label: 'Leaderboards' },
         { href: '/compare', label: 'Compare' },
+        { href: '/gsoc', label: 'GSoC' },
         { href: '/repositories', label: 'Explore Repos' },
-        { href: '/issues-list', label: 'Hunt Issues' },
+        { href: '/issues', label: 'Hunt Issues' },
     ]
 
     // Check if we should show sidebar trigger

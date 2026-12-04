@@ -3,6 +3,7 @@
 exports[`route contracts > route map is stable (schema snapshot: a breaking change shows up here) 1`] = `
 {
   "adminFlags": "GET /admin/flags [admin]",
+  "adminGsocOrg": "PATCH /admin/gsoc/orgs/:key [admin]",
   "adminJobs": "GET /admin/jobs [admin]",
   "adminRunJob": "POST /admin/jobs/:name/run [admin]",
   "adminSetFlag": "PATCH /admin/flags [admin]",
@@ -10,7 +11,14 @@ exports[`route contracts > route map is stable (schema snapshot: a breaking chan
   "authStart": "GET /auth/github/start [public]",
   "card": "GET /cards/:login [public]",
   "compare": "GET /compare [public]",
+  "createSavedFilter": "POST /me/saved-filters [user]",
+  "deleteSavedFilter": "DELETE /me/saved-filters/:id [user]",
   "features": "GET /features [public]",
+  "gsocOrg": "GET /gsoc/orgs/:key [public]",
+  "gsocOrgs": "GET /gsoc/orgs [public]",
+  "gsocOverview": "GET /gsoc/overview [public]",
+  "issues": "GET /issues [public]",
+  "issuesLive": "GET /issues/live [user]",
   "leaderboard": "GET /leaderboards/:metric [public]",
   "leaderboardArchive": "GET /leaderboards/:metric/archive [public]",
   "leaderboardMe": "GET /leaderboards/:metric/me [user]",
@@ -18,6 +26,10 @@ exports[`route contracts > route map is stable (schema snapshot: a breaking chan
   "me": "GET /me [user]",
   "mePrivacy": "PATCH /me/privacy [user]",
   "meSync": "POST /me/sync [user]",
+  "repos": "GET /repos [public]",
+  "reposTrending": "GET /repos/trending [public]",
+  "savedFilters": "GET /me/saved-filters [user]",
+  "seenSavedFilter": "POST /me/saved-filters/:id/seen [user]",
   "user": "GET /users/:login [public]",
   "userContributions": "GET /users/:login/contributions [public]",
 }
