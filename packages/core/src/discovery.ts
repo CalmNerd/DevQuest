@@ -16,13 +16,18 @@ export function difficultyFromLabels(labels: string[]): Difficulty | null {
 
 /** URL-safe slug for GSoC org names ("52°North Initiative…" → "52-north-initiative…"). */
 export function slugify(name: string): string {
-  return name
+  const slug = name
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 80)
+    .slice(0, 82)
+  // Trim dashes without an anchored-alternation regex (CodeQL: polynomial regex on library input).
+  let start = 0
+  let end = slug.length
+  while (start < end && slug[start] === "-") start++
+  while (end > start && slug[end - 1] === "-") end--
+  return slug.slice(start, end).slice(0, 80)
 }
 
 /**
