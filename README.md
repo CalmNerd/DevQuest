@@ -31,7 +31,7 @@ Rules: `apps/web` may import only `contracts` and `api-client` from the workspac
 corepack enable
 pnpm install
 docker compose up -d postgres          # or any Postgres 16
-cp apps/api/.env.example apps/api/.env  # fill in SESSION_SECRET, TOKEN_KEYS, GitHub App
+cp apps/api/.env.example apps/api/.env  # fill in SESSION_SECRET, TOKEN_KEYS, GitHub App (API, worker and migrate all read it)
 cp apps/web/.env.example apps/web/.env.local
 pnpm db:migrate
 pnpm --filter @devquest/api dev        # http://localhost:4000
