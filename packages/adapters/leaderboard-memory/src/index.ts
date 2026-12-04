@@ -21,6 +21,9 @@ export class MemoryLeaderboard implements Leaderboard {
   async rankOf(key: LeaderboardKey, userId: string) {
     return (this.boards.get(id(key)) ?? []).find((e) => e.userId === userId) ?? null
   }
+  async count(key: LeaderboardKey) {
+    return (this.boards.get(id(key)) ?? []).length
+  }
   async around(key: LeaderboardKey, userId: string, radius: number) {
     const board = this.boards.get(id(key)) ?? []
     const i = board.findIndex((e) => e.userId === userId)

@@ -2,29 +2,36 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ApiError } from '@devquest/api-client'
-import { publicApi } from '@/lib/api/server'
+import { serverApi } from '@/lib/api/server'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
+import Header from '@/components/layout/Header'
 import { Heatmap } from '@/components/profile/Heatmap'
-import { ShareCards } from '@/components/profile/ShareCards'
+import { AchievementBadges } from '@/components/achievements/AchievementBadges'
+import { GitHubAchievementsBadge } from '@/components/achievements/GitHubAchievementsBadge'
+import { GameHistory } from '@/components/games/GameHistory'
 
-export const revalidate = 300
+export const dynamic = 'force-dynamic'
 
 type Props = { params: { login: string } }
 
 async function load(login: string) {
-  const api = publicApi({ revalidate: 300, tags: [`user:${login.toLowerCase()}`] })
+  // Anyone on GitHub can be viewed: the first view of a new login fetches and stores them.
+  const api = serverApi({ revalidate: 300, tags: [`user:${login.toLowerCase()}`] })
   try {
     const to = new Date().toISOString().slice(0, 10)
     const fromDate = new Date()
     fromDate.setUTCFullYear(fromDate.getUTCFullYear() - 1)
     const from = fromDate.toISOString().slice(0, 10)
-    const [user, contributions] = await Promise.all([api.call('user', { params: { login } }), api.call('userContributions', { params: { login }, query: { from, to } })])
-    return { ...user, days: contributions.days, from, to }
+    // The profile first: it stores a new login, then the calendar reads what it stored.
+    const user = await api.call('user', { params: { login } })
+    const contributions = await api.call('userContributions', { params: { login }, query: { from, to } })
+    return { ok: true as const, ...user, days: contributions.days, from, to }
   } catch (error) {
-    if (error instanceof ApiError && error.status === 404) return null // not on DevQuest, or profiles are turned off
+    if (error instanceof ApiError && error.status === 404) return null // no such GitHub user, or profiles are turned off
+    if (error instanceof ApiError && (error.status === 429 || error.status >= 500)) return { ok: false as const, message: error.message }
     throw error
   }
 }
@@ -42,12 +49,26 @@ export default async function ProfilePage({ params }: Props) {
   const login = decodeURIComponent(params.login)
   const data = await load(login)
   if (!data) notFound()
+  if (!data.ok) {
+    return (
+      <main className="container mx-auto max-w-xl px-4 py-16 text-center">
+        <h1 className="text-2xl font-semibold">Can&apos;t load {login} right now</h1>
+        <p className="mt-2 text-muted-foreground">{data.message}</p>
+        <a className="mt-6 inline-block underline" href={`/api/v1/auth/github/start?return=${encodeURIComponent(`/u/${login}`)}`}>
+          Sign in with GitHub
+        </a>
+      </main>
+    )
+  }
   const { profile, power, achievements, days, from, to } = data
   const stats = (profile.stats ?? {}) as Record<string, unknown>
   const num = (k: string) => (typeof stats[k] === 'number' ? (stats[k] as number) : 0)
   const unlocked = achievements.filter((a) => a.level > 0)
+  const leveled = achievements.filter((a) => a.kind !== 'event')
 
   return (
+    <>
+    <Header />
     <main className="container mx-auto max-w-5xl space-y-6 px-4 py-10">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-4">
@@ -128,35 +149,45 @@ export default async function ProfilePage({ params }: Props) {
         <CardHeader className="pb-2">
           <CardTitle className="text-base">Achievements</CardTitle>
           <CardDescription>
-            {unlocked.length === 0 ? 'None unlocked yet' : `${unlocked.length} unlocked, highest level shown`}
+            {unlocked.length} of {achievements.length} unlocked. Each one levels up as the numbers grow; hover a badge to see the next level.
           </CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {unlocked.map((a) => (
-            <div key={a.code} className="rounded-md border p-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-medium">{a.name}</span>
-                <Badge variant="outline">
-                  {a.tier} · L{a.level}
-                </Badge>
-              </div>
-              <p className="text-xs text-muted-foreground">{a.description}</p>
-            </div>
-          ))}
+        <CardContent>
+          <AchievementBadges achievements={achievements} />
+          {leveled.length > 0 && (
+            <p className="mt-4 text-xs text-muted-foreground">
+              Highest: {[...unlocked].sort((a, b) => b.level - a.level)[0]?.name ?? 'none yet'}
+            </p>
+          )}
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="text-base">Share cards</CardTitle>
-          <CardDescription>Add these to your GitHub README. They update hourly.</CardDescription>
+          <CardTitle className="text-base">GitHub achievements</CardTitle>
+          <CardDescription>The badges GitHub shows on {profile.login}&apos;s profile.</CardDescription>
         </CardHeader>
         <CardContent>
-          <ShareCards login={profile.login} />
+          <GitHubAchievementsBadge username={profile.login} showSearch={false} />
+        </CardContent>
+      </Card>
+
+      <GameHistory login={profile.login} title="Games" />
+
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Share cards</CardTitle>
+          <CardDescription>Stats cards for a GitHub README, updated hourly.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Link className="underline" href={`/cards?login=${encodeURIComponent(profile.login)}`}>
+            Make cards for {profile.login}
+          </Link>
         </CardContent>
       </Card>
 
       {profile.syncedAt && <p className="text-xs text-muted-foreground">Synced {new Date(profile.syncedAt).toUTCString()}</p>}
     </main>
+    </>
   )
 }

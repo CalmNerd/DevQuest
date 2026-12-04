@@ -13,6 +13,7 @@ export async function runWorker() {
 
   const shutdown = async () => {
     await c.jobs.stop()
+    await c.realtime.close?.()
     await c.pool.end()
     process.exit(0)
   }

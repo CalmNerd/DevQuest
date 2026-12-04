@@ -1,4 +1,4 @@
-import { and, asc, between, eq } from "drizzle-orm"
+import { and, asc, between, count, eq } from "drizzle-orm"
 import { lbEntries, type Database } from "@devquest/db"
 import type { Leaderboard, LeaderboardEntry, LeaderboardKey } from "@devquest/ports"
 
@@ -47,6 +47,11 @@ export class PostgresLeaderboard implements Leaderboard {
       .where(and(this.where(key), eq(lbEntries.userId, userId)))
       .limit(1)
     return row ?? null
+  }
+
+  async count(key: LeaderboardKey): Promise<number> {
+    const [row] = await this.db.select({ n: count() }).from(lbEntries).where(this.where(key))
+    return Number(row?.n ?? 0)
   }
 
   async around(key: LeaderboardKey, userId: string, radius: number): Promise<LeaderboardEntry[]> {

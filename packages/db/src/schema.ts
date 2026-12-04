@@ -43,6 +43,11 @@ export const users = dq.table(
     country: text("country"),
     role: userRole("role").notNull().default("user"),
     showPrivateContributions: boolean("show_private_contributions").notNull().default(false),
+    /**
+     * False for profiles added by a public lookup (someone searched them): their data comes
+     * from shared tokens and they can't sign in as anything yet. Signing in claims the row.
+     */
+    claimed: boolean("claimed").notNull().default(true),
     ...timestamps,
   },
   (t) => [uniqueIndex("users_github_id_uq").on(t.githubId), index("users_login_idx").on(sql`lower(${t.login})`)],
@@ -419,6 +424,174 @@ export type Repo = typeof repos.$inferSelect
 export type Issue = typeof issues.$inferSelect
 export type SavedFilter = typeof savedFilters.$inferSelect
 
+// ───────────────────────────── Games ─────────────────────────────
+
+export const gameMode = dq.enum("game_mode", ["solo", "daily", "duel"])
+
+/** One solo or daily run: a seed and N rounds. Answers are never stored client-side. */
+export const gameSessions = dq.table(
+  "game_sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    game: text("game").notNull(),
+    mode: gameMode("mode").notNull(),
+    seed: text("seed").notNull(),
+    difficulty: integer("difficulty").notNull(),
+    rounds: integer("rounds").notNull(),
+    currentRound: integer("current_round").notNull().default(1),
+    /** When the current round was handed out; its deadline is this plus the time limit. */
+    roundIssuedAt: timestamp("round_issued_at", { withTimezone: true }).notNull().defaultNow(),
+    score: integer("score").notNull().default(0),
+    correct: integer("correct").notNull().default(0),
+    streak: integer("streak").notNull().default(0),
+    /** "YYYY-MM-DD" for daily runs: one per user per day. */
+    dailyKey: text("daily_key"),
+    flags: text("flags").array().notNull().default(sql`'{}'::text[]`),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("game_sessions_daily_uq").on(t.userId, t.dailyKey).where(sql`${t.dailyKey} is not null`),
+    index("game_sessions_daily_board_idx").on(t.dailyKey, t.score.desc()).where(sql`${t.finishedAt} is not null`),
+    index("game_sessions_user_idx").on(t.userId, t.startedAt.desc()),
+  ],
+)
+
+export const gameAnswers = dq.table(
+  "game_answers",
+  {
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => gameSessions.id, { onDelete: "cascade" }),
+    round: integer("round").notNull(),
+    answer: integer("answer"),
+    correct: boolean("correct").notNull(),
+    timeMs: integer("time_ms").notNull(),
+    points: integer("points").notNull(),
+    answeredAt: timestamp("answered_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.sessionId, t.round] })],
+)
+
+/** Daily challenge seed, created at 00:00 UTC and kept secret until the day starts. */
+export const dailySeeds = dq.table("daily_seeds", {
+  day: text("day").primaryKey(),
+  game: text("game").notNull(),
+  seed: text("seed").notNull(),
+  difficulty: integer("difficulty").notNull().default(2),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+})
+
+/** Glicko-2 rating for ranked duels. */
+export const ratings = dq.table("ratings", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  rating: real("rating").notNull().default(1500),
+  rd: real("rd").notNull().default(350),
+  vol: real("vol").notNull().default(0.06),
+  games: integer("games").notNull().default(0),
+  wins: integer("wins").notNull().default(0),
+  ...timestamps,
+})
+
+export const duelQueue = dq.table("duel_queue", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  rating: real("rating").notNull(),
+  enqueuedAt: timestamp("enqueued_at", { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const duelStatus = dq.enum("duel_status", ["active", "finished", "abandoned"])
+
+export const duelMatches = dq.table(
+  "duel_matches",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    game: text("game").notNull(),
+    seed: text("seed").notNull(),
+    difficulty: integer("difficulty").notNull(),
+    rounds: integer("rounds").notNull(),
+    playerA: uuid("player_a")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    playerB: uuid("player_b")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    status: duelStatus("status").notNull().default("active"),
+    currentRound: integer("current_round").notNull().default(1),
+    roundStartsAt: timestamp("round_starts_at", { withTimezone: true }).notNull(),
+    roundDeadline: timestamp("round_deadline", { withTimezone: true }).notNull(),
+    scoreA: integer("score_a").notNull().default(0),
+    scoreB: integer("score_b").notNull().default(0),
+    winner: uuid("winner"),
+    ratingDeltaA: real("rating_delta_a"),
+    ratingDeltaB: real("rating_delta_b"),
+    /** Timing flags per player (anti-cheat); flagged players get no points or rating change. */
+    flagsA: text("flags_a").array().notNull().default(sql`'{}'::text[]`),
+    flagsB: text("flags_b").array().notNull().default(sql`'{}'::text[]`),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("duel_matches_a_idx").on(t.playerA, t.status), index("duel_matches_b_idx").on(t.playerB, t.status)],
+)
+
+export const duelAnswers = dq.table(
+  "duel_answers",
+  {
+    matchId: uuid("match_id")
+      .notNull()
+      .references(() => duelMatches.id, { onDelete: "cascade" }),
+    round: integer("round").notNull(),
+    userId: uuid("user_id").notNull(),
+    answer: integer("answer"),
+    correct: boolean("correct").notNull(),
+    timeMs: integer("time_ms").notNull(),
+    points: integer("points").notNull(),
+    answeredAt: timestamp("answered_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.matchId, t.round, t.userId] })],
+)
+
+// ───────────────────────────── GSoC prep ─────────────────────────────
+
+/** Orgs a user is preparing for, and their activity there (gsoc.track-user). */
+export const gsocTargets = dq.table(
+  "gsoc_targets",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    orgId: integer("org_id")
+      .notNull()
+      .references(() => gsocOrgs.id, { onDelete: "cascade" }),
+    prs: integer("prs").notNull().default(0),
+    mergedPrs: integer("merged_prs").notNull().default(0),
+    issues: integer("issues").notNull().default(0),
+    reviews: integer("reviews").notNull().default(0),
+    firstPrAt: timestamp("first_pr_at", { withTimezone: true }),
+    trackedAt: timestamp("tracked_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.orgId] })],
+)
+
+export type GameSession = typeof gameSessions.$inferSelect
+export type DuelMatch = typeof duelMatches.$inferSelect
+
 export type User = typeof users.$inferSelect
 export type GithubAccount = typeof githubAccounts.$inferSelect
 export type Session = typeof sessions.$inferSelect
+
+// ───────────────────────────── Rate limits ─────────────────────────────
+
+/** Fixed-window counters for the Postgres rate limiter, keyed by e.g. `lookup:ip:<hash>`. */
+export const rateLimits = dq.table("rate_limits", {
+  key: text("key").primaryKey(),
+  windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+  count: integer("count").notNull(),
+})

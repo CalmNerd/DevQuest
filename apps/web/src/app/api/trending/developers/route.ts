@@ -1,5 +1,5 @@
 import { type NextRequest } from "next/server"
-import { requireAdmin } from '@/lib/admin'
+import { requireAdminViewer } from '@/lib/api/guards'
 import { githubTrendingScraperService } from "@/services/external"
 import { ApiResponse } from "@/lib/api-response"
 
@@ -86,8 +86,8 @@ export async function GET(request: NextRequest) {
  * Clears the cache for trending developers
  * Useful for forcing a refresh of the scraped data
  */
-export async function DELETE(request: NextRequest) {
-  const denied = await requireAdmin(request)
+export async function DELETE() {
+  const denied = await requireAdminViewer()
   if (denied) return denied
 
   try {

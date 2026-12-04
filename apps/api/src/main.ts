@@ -13,6 +13,7 @@ const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => container.l
 async function shutdown() {
   server.close()
   await container.jobs.stop()
+  await container.realtime.close?.()
   await container.pool.end()
   process.exit(0)
 }

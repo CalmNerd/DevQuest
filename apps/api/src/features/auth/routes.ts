@@ -51,10 +51,12 @@ export function authRoutes(app: Hono<AppEnv>, c: Container) {
     }
 
     const role = c.env.ADMIN_GITHUB_IDS.includes(String(gh.id)) ? ("admin" as const) : ("user" as const)
+    // A profile someone looked up before has public data only: claim it and re-pull everything with this token.
+    const [prior] = await c.db.select({ claimed: users.claimed }).from(users).where(eq(users.githubId, gh.id)).limit(1)
     const [user] = await c.db
       .insert(users)
       .values({ githubId: gh.id, login: gh.login, name: gh.name, avatarUrl: gh.avatar_url, country: gh.location, role })
-      .onConflictDoUpdate({ target: users.githubId, set: { login: gh.login, name: gh.name, avatarUrl: gh.avatar_url, role, updatedAt: new Date() } })
+      .onConflictDoUpdate({ target: users.githubId, set: { login: gh.login, name: gh.name, avatarUrl: gh.avatar_url, role, claimed: true, updatedAt: new Date() } })
       .returning()
     await c.broker.storeTokens(user.id, tokens)
     await c.db.update(syncState).set({ error: null }).where(eq(syncState.userId, user.id))
@@ -64,7 +66,7 @@ export function authRoutes(app: Hono<AppEnv>, c: Container) {
       ip: ctx.req.header("x-forwarded-for")?.split(",")[0]?.trim(),
     })
     setSessionCookie(ctx, c, sessionId)
-    await c.jobs.enqueue("github.sync-user", { userId: user.id }, { dedupeKey: SYNC_DEDUPE(user.id), priority: 10 })
+    await c.jobs.enqueue("github.sync-user", { userId: user.id, ...(prior && !prior.claimed ? { full: true } : {}) }, { dedupeKey: SYNC_DEDUPE(user.id), priority: 10 })
     return ctx.redirect(web(safeReturnPath(stored.returnPath, "/me")), 302)
   })
 

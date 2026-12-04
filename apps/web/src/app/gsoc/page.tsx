@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { Card, CardContent } from '@/components/ui/card'
 import { Calendar, Code, Users } from 'lucide-react'
 import { ApiError } from '@devquest/api-client'
@@ -26,6 +27,9 @@ export default async function GSoCPage() {
   ]
   return (
     <div className="space-y-8">
+      <p className="text-sm">
+        Preparing for GSoC? <Link className="font-medium underline" href="/gsoc/prep">Pick your target organizations</Link> and track your pull requests, issues and reviews there.
+      </p>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
         {stats.map(({ icon: Icon, value, label }) => (
           <Card key={label} className="border-primary/20">

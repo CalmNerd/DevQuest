@@ -104,4 +104,26 @@ describe("TokenBroker", () => {
     expect(await broker.refreshIfNeeded("u1")).toBe(false)
     expect(store.reauth).toEqual(["u1"])
   })
+
+  it("falls back to GITHUB_TOKEN for public data when there are no App installations, spending the fullest token", async () => {
+    const seen: string[] = []
+    const fetchMock = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const auth = new Headers(init?.headers).get("authorization") ?? ""
+      seen.push(auth)
+      return json(200, {}, { "x-ratelimit-remaining": auth.includes("ghp_a") ? "10" : "4000", "x-ratelimit-limit": "5000" })
+    })
+    const broker = new TokenBroker({ cipher, store: memoryStore(), oauth, fetch: fetchMock as typeof fetch, publicTokens: ["ghp_a", "ghp_b"] })
+    await (await broker.githubFor({ kind: "app-public" })).request("GET /rate_limit")
+    await (await broker.githubFor({ kind: "app-public" })).request("GET /rate_limit")
+    await (await broker.githubFor({ kind: "app-public" })).request("GET /rate_limit")
+    expect(seen[0]).toContain("ghp_a")
+    expect(seen[1]).toContain("ghp_b")
+    // ghp_a reported 10 left, ghp_b 4000: keep using ghp_b.
+    expect(seen[2]).toContain("ghp_b")
+  })
+
+  it("says what to configure when there is no public token at all", async () => {
+    const broker = new TokenBroker({ cipher, store: memoryStore(), oauth })
+    await expect(broker.githubFor({ kind: "app-public" })).rejects.toThrow(/GITHUB_TOKEN/)
+  })
 })

@@ -1,6 +1,8 @@
 import { z } from "zod"
 import { defineRoute, page } from "./http"
 import { discoveryRoutes } from "./discovery"
+import { gameRoutes } from "./games"
+import { githubProxyRoutes } from "./github-proxy"
 
 export const meUser = z.object({
   id: z.string().uuid(),
@@ -52,20 +54,38 @@ export const achievement = z.object({
   tier: z.string(),
   rarity: z.string(),
   unlockedAt: z.string().nullable(),
+  /** Leveled achievements: the current value, the value for the next level and progress toward it. */
+  value: z.number().nullable().optional(),
+  nextLevelAt: z.number().nullable().optional(),
+  progressPercent: z.number().optional(),
+  /** "leveled" (stat milestones) or "event" (one-off, like a first duel win). */
+  kind: z.enum(["leveled", "event"]).optional(),
 })
 
 export const power = z.object({ points: z.number(), level: z.number(), progressPercent: z.number(), pointsToNext: z.number() })
 
-export const leaderboardMetrics = ["points", "contributions", "streak", "stars", "pull_requests", "reviews"] as const
+export const leaderboardMetrics = ["points", "contributions", "streak", "stars", "pull_requests", "reviews", "game_rating", "followers", "repos"] as const
 export const leaderboardPeriods = ["day", "week", "month", "year", "all", "rolling30"] as const
 /** Metrics that come from the latest snapshot rather than dated rows only have an all-time board. */
-export const allTimeOnlyMetrics = ["streak", "stars", "pull_requests", "reviews"] as const
+export const allTimeOnlyMetrics = ["streak", "stars", "pull_requests", "reviews", "game_rating", "followers", "repos"] as const
+/** Board scopes: everyone, a top language, or users preparing for GSoC (they picked target orgs). */
+export const leaderboardScope = z.string().regex(/^(global|gsoc|language:[\w#+.-]{1,40})$/)
 
 export const leaderboardEntry = z.object({
   rank: z.number(),
   value: z.number(),
   previousRank: z.number().nullable(),
-  user: z.object({ login: z.string(), name: z.string().nullable(), avatarUrl: z.string().nullable() }),
+  user: z.object({
+    login: z.string(),
+    name: z.string().nullable(),
+    avatarUrl: z.string().nullable(),
+    /** From the latest snapshot, for the row details and hover card. */
+    bio: z.string().nullable().optional(),
+    location: z.string().nullable().optional(),
+    followers: z.number().optional(),
+    publicRepos: z.number().optional(),
+    createdAt: z.string().nullable().optional(),
+  }),
 })
 
 export const compareSide = z.object({
@@ -98,6 +118,10 @@ export const cardData = z.object({
   power,
   rank: z.object({ points: z.number().nullable(), periodKey: z.string() }),
   achievements: z.array(z.object({ code: z.string(), level: z.number(), name: z.string(), tier: z.string() })),
+  /** Ranked duel rating, null until the first duel. */
+  game: z.object({ rating: z.number(), games: z.number(), wins: z.number(), rank: z.number().nullable(), bestDaily: z.number().nullable() }).nullable(),
+  /** GSoC prep progress over the user's target orgs, null without targets. */
+  gsoc: z.object({ orgs: z.array(z.string()), prs: z.number(), mergedPrs: z.number(), issues: z.number(), reviews: z.number() }).nullable(),
 })
 export type CardData = z.infer<typeof cardData>
 
@@ -160,11 +184,19 @@ export const routes = {
     params: z.object({ metric: z.enum(leaderboardMetrics) }),
     query: z.object({
       period: z.enum(leaderboardPeriods).default("week"),
-      scope: z.string().regex(/^(global|language:[\w#+.-]{1,40})$/).default("global"),
+      scope: leaderboardScope.default("global"),
       cursor: z.string().optional(),
       limit: z.coerce.number().int().min(1).max(100).default(30),
     }),
-    response: page(leaderboardEntry).extend({ periodKey: z.string(), previousPeriodKey: z.string().nullable(), scope: z.string() }),
+    response: page(leaderboardEntry).extend({
+      periodKey: z.string(),
+      previousPeriodKey: z.string().nullable(),
+      scope: z.string(),
+      /** Everyone on this board. */
+      total: z.number(),
+      /** When the boards were last rebuilt. */
+      updatedAt: z.string().nullable(),
+    }),
   }),
   leaderboardMe: defineRoute({
     method: "GET",
@@ -209,6 +241,8 @@ export const routes = {
   adminSetFlag: defineRoute({ method: "PATCH", path: "/admin/flags", access: "admin", body: z.object({ key: z.string().min(1), enabled: z.boolean() }), response: z.object({ ok: z.literal(true) }) }),
 
   ...discoveryRoutes,
+  ...gameRoutes,
+  ...githubProxyRoutes,
 } as const
 
 export type Routes = typeof routes

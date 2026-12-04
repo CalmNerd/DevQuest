@@ -74,7 +74,7 @@ export function backfillLegacyUsersJob(c: Container): JobDefinition<Record<strin
         const [user] = await c.db
           .insert(users)
           .values({ githubId, login: row.username, name: row.name, avatarUrl: row.profile_image_url, country: row.location, role })
-          .onConflictDoUpdate({ target: users.githubId, set: { updatedAt: new Date() } })
+          .onConflictDoUpdate({ target: users.githubId, set: { claimed: true, updatedAt: new Date() } })
           .returning({ id: users.id })
         const [existing] = await c.db.select({ status: githubAccounts.status }).from(githubAccounts).where(eq(githubAccounts.userId, user.id)).limit(1)
         // Never overwrite a newer GitHub App token with an old OAuth App one.
