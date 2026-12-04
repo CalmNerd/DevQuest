@@ -54,6 +54,12 @@ export const achievement = z.object({
   tier: z.string(),
   rarity: z.string(),
   unlockedAt: z.string().nullable(),
+  /** Leveled achievements: the current value, the value for the next level and progress toward it. */
+  value: z.number().nullable().optional(),
+  nextLevelAt: z.number().nullable().optional(),
+  progressPercent: z.number().optional(),
+  /** "leveled" (stat milestones) or "event" (one-off, like a first duel win). */
+  kind: z.enum(["leveled", "event"]).optional(),
 })
 
 export const power = z.object({ points: z.number(), level: z.number(), progressPercent: z.number(), pointsToNext: z.number() })

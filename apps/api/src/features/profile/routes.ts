@@ -1,7 +1,8 @@
 import type { Context, Hono } from "hono"
 import { and, asc, between, eq, sql } from "drizzle-orm"
-import { routes } from "@devquest/contracts"
-import { compareProfiles, EVENT_ACHIEVEMENTS, evaluateAchievements, powerProgress } from "@devquest/core"
+import { achievement as achievementSchema, routes } from "@devquest/contracts"
+import type { z } from "zod"
+import { achievementProgress, compareProfiles, EVENT_ACHIEVEMENTS, powerProgress } from "@devquest/core"
 import { contributionDays, profileSnapshots, syncState, userAchievements, users, type User } from "@devquest/db"
 import { achievementInput, loadSnapshot, totalPoints } from "./metrics"
 import type { Container } from "../../composition-root"
@@ -26,18 +27,37 @@ export function profileRoutes(app: Hono<AppEnv>, c: Container) {
     const [snap] = await c.db.select().from(profileSnapshots).where(eq(profileSnapshots.userId, u.id)).limit(1)
     const unlocked = await c.db.select().from(userAchievements).where(eq(userAchievements.userId, u.id))
     const unlockedAt = new Map(unlocked.map((a) => [a.code, a.unlockedAt.toISOString()]))
-    const achievements = evaluateAchievements(achievementInput(snap)).map((a) => ({
+    // Every leveled achievement, locked ones at level 0, with progress to the next level.
+    type Row = z.infer<typeof achievementSchema>
+    const achievements: Row[] = achievementProgress(achievementInput(snap)).map((a) => ({
       code: a.code,
       level: a.level,
       name: a.name,
       description: a.description,
-      tier: a.tier,
-      rarity: a.rarity,
-      unlockedAt: unlockedAt.get(a.code) ?? null,
+      tier: a.tier as string,
+      rarity: a.rarity as string,
+      unlockedAt: a.level > 0 ? (unlockedAt.get(a.code) ?? null) : null,
+      value: a.value,
+      nextLevelAt: a.nextLevelAt,
+      progressPercent: a.progressPercent,
+      kind: "leveled" as const,
     }))
     for (const row of unlocked) {
       const def = EVENT_ACHIEVEMENTS[row.code]
-      if (def) achievements.push({ code: row.code, level: 1, name: def.name, description: def.description, tier: def.tier, rarity: def.rarity, unlockedAt: row.unlockedAt.toISOString() })
+      if (def)
+        achievements.push({
+          code: row.code,
+          level: 1,
+          name: def.name,
+          description: def.description,
+          tier: def.tier,
+          rarity: def.rarity,
+          unlockedAt: row.unlockedAt.toISOString(),
+          value: null,
+          nextLevelAt: null,
+          progressPercent: 100,
+          kind: "event",
+        })
     }
     ctx.header("Cache-Control", "public, s-maxage=300, stale-while-revalidate=3600")
     return {

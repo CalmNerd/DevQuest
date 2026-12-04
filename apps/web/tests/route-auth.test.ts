@@ -1,66 +1,47 @@
-import { NextRequest } from "next/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { ApiError } from "@devquest/api-client"
 
 /**
- * Phase 0 exit checks: a forged user_id cookie gets a 401, and routes that change state
- * reject callers without a valid session. The session store is mocked so no database is needed.
+ * Routes that change state ask the API who is signed in (the web app has no database).
+ * The API client is mocked here; `who` is what /v1/me answers.
  */
-const sessionRows = new Map<string, string>()
-vi.mock("@/lib/session", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/session")>()
-  return {
-    ...actual,
-    getSessionUserId: vi.fn(async (req: NextRequest) => {
-      const id = actual.getSessionId(req)
-      return id ? sessionRows.get(id) ?? null : null
+let who: { role: "user" | "admin" } | null = null
+vi.mock("server-only", () => ({}))
+vi.mock("@/lib/api/server", () => ({
+  serverApi: () => ({
+    call: vi.fn(async () => {
+      if (!who) throw new ApiError(401, { code: "unauthenticated", message: "Sign in required" })
+      return { user: { login: "someone", ...who } }
     }),
-    destroySession: vi.fn(async () => {}),
-  }
-})
-
-const usersById: Record<string, { id: string; githubId: string; username: string; githubToken: string | null }> = {
-  github_1: { id: "github_1", githubId: "1", username: "admin", githubToken: null },
-  github_2: { id: "github_2", githubId: "2", username: "someone", githubToken: "secret" },
-}
-vi.mock("@/services/database/drizzle.service", () => ({
-  drizzleService: { getUserById: vi.fn(async (id: string) => usersById[id] ?? null) },
+  }),
 }))
-
-const VALID = "a".repeat(43)
-function req(path: string, init: { method?: string; cookies?: Record<string, string>; body?: unknown } = {}) {
-  const headers = new Headers()
-  if (init.cookies) headers.set("cookie", Object.entries(init.cookies).map(([k, v]) => `${k}=${v}`).join("; "))
-  return new NextRequest(new URL(path, "http://localhost:3000"), {
-    method: init.method ?? "GET",
-    headers,
-    body: init.body ? JSON.stringify(init.body) : undefined,
-  })
-}
-
-beforeEach(() => {
-  sessionRows.clear()
-  sessionRows.set(VALID, "github_2")
-  process.env.ADMIN_GITHUB_IDS = "1"
-})
-
 vi.mock("@/services/external", () => ({ githubTrendingScraperService: { clearCache: vi.fn() } }))
 
-describe("admin-only legacy routes", () => {
+beforeEach(() => {
+  who = null
+})
+
+describe("admin-only scraper routes", () => {
   it("rejects anonymous callers", async () => {
     const { DELETE } = await import("@/app/api/trending/repos/route")
-    const res = await DELETE(req("/api/trending/repos", { method: "DELETE" }))
-    expect(res.status).toBe(401)
-  })
-
-  it("rejects a forged user_id cookie", async () => {
-    const { DELETE } = await import("@/app/api/trending/repos/route")
-    const res = await DELETE(req("/api/trending/repos", { method: "DELETE", cookies: { user_id: "github_1" } }))
-    expect(res.status).toBe(401)
+    expect((await DELETE()).status).toBe(401)
   })
 
   it("rejects signed-in users who are not admins", async () => {
+    who = { role: "user" }
     const { DELETE } = await import("@/app/api/trending/repos/route")
-    const res = await DELETE(req("/api/trending/repos", { method: "DELETE", cookies: { dq_legacy_session: VALID } }))
-    expect(res.status).toBe(403)
+    expect((await DELETE()).status).toBe(403)
+  })
+
+  it("lets admins clear the cache", async () => {
+    who = { role: "admin" }
+    const { DELETE } = await import("@/app/api/trending/repos/route")
+    expect((await DELETE()).status).toBe(200)
+  })
+
+  it("loads without DATABASE_URL (the old routes crashed on import)", async () => {
+    delete process.env.DATABASE_URL
+    const mod = await import("@/app/api/github-achievements/[username]/route")
+    expect(typeof mod.GET).toBe("function")
   })
 })
