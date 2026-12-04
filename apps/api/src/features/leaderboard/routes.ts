@@ -7,15 +7,8 @@ import type { LeaderboardEntry } from "@devquest/ports"
 import type { Container } from "../../composition-root"
 import { ApiError } from "../../http/errors"
 import { mount, type AppEnv } from "../../http/router"
+import { decodeCursor, encodeCursor } from "../../http/cursor"
 import { currentPeriodKey, isAllTimeOnly, type Metric } from "./compute"
-
-const encodeCursor = (offset: number) => Buffer.from(String(offset)).toString("base64url")
-const decodeCursor = (cursor?: string) => {
-  if (!cursor) return 0
-  const n = Number(Buffer.from(cursor, "base64url").toString())
-  if (!Number.isInteger(n) || n < 0 || n > 1_000_000) throw new ApiError(400, "bad_request", "Invalid cursor")
-  return n
-}
 
 export function leaderboardRoutes(app: Hono<AppEnv>, c: Container) {
   /** Adds user details and the rank from the previous period of the same kind (rank-change arrows). */

@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { defineRoute, page } from "./http"
+import { discoveryRoutes } from "./discovery"
 
 export const meUser = z.object({
   id: z.string().uuid(),
@@ -206,6 +207,8 @@ export const routes = {
   }),
   adminFlags: defineRoute({ method: "GET", path: "/admin/flags", access: "admin", response: z.object({ flags: z.array(feature.extend({ description: z.string().nullable().optional() })) }) }),
   adminSetFlag: defineRoute({ method: "PATCH", path: "/admin/flags", access: "admin", body: z.object({ key: z.string().min(1), enabled: z.boolean() }), response: z.object({ ok: z.literal(true) }) }),
+
+  ...discoveryRoutes,
 } as const
 
 export type Routes = typeof routes

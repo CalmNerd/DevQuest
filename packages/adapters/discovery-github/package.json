@@ -1,0 +1,14 @@
+{
+  "name": "@devquest/discovery-github",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": { "@devquest/ports": "workspace:*" },
+  "devDependencies": { "@types/node": "22.18.4", "typescript": "5.9.2", "vitest": "3.2.7" }
+}

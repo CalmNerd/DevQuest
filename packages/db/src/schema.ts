@@ -12,6 +12,8 @@ import {
   uniqueIndex,
   uuid,
   boolean,
+  real,
+  serial,
 } from "drizzle-orm/pg-core"
 
 /**
@@ -242,6 +244,180 @@ export const sourceHealth = dq.table("source_health", {
   lastErrorAt: timestamp("last_error_at", { withTimezone: true }),
   ...timestamps,
 })
+
+// ───────────────────────────── Discovery: GSoC ─────────────────────────────
+
+export const gsocOrgs = dq.table(
+  "gsoc_orgs",
+  {
+    id: serial("id").primaryKey(),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    url: text("url"),
+    imageUrl: text("image_url"),
+    imageBackgroundColor: text("image_background_color"),
+    category: text("category"),
+    topics: text("topics").array().notNull().default(sql`'{}'::text[]`),
+    technologies: text("technologies").array().notNull().default(sql`'{}'::text[]`),
+    /** Extra links from the latest year (ideas, guide, mailing list, socials). */
+    links: jsonb("links").$type<Record<string, string>>().notNull().default({}),
+    /** GitHub org that links GSoC to repos and issues. Auto-mapped from links; admins can correct it. */
+    githubOrg: text("github_org"),
+    githubOrgSource: text("github_org_source").$type<"auto" | "admin">(),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("gsoc_orgs_slug_uq").on(t.slug), uniqueIndex("gsoc_orgs_name_uq").on(t.name), index("gsoc_orgs_github_org_idx").on(sql`lower(${t.githubOrg})`)],
+)
+
+export const gsocOrgYears = dq.table(
+  "gsoc_org_years",
+  {
+    orgId: integer("org_id")
+      .notNull()
+      .references(() => gsocOrgs.id, { onDelete: "cascade" }),
+    year: integer("year").notNull(),
+    projectsCount: integer("projects_count").notNull().default(0),
+    projectsUrl: text("projects_url"),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.year] }), index("gsoc_org_years_year_idx").on(t.year)],
+)
+
+export const gsocProjects = dq.table(
+  "gsoc_projects",
+  {
+    id: text("id").primaryKey(),
+    orgId: integer("org_id")
+      .notNull()
+      .references(() => gsocOrgs.id, { onDelete: "cascade" }),
+    year: integer("year").notNull(),
+    title: text("title").notNull(),
+    shortDescription: text("short_description").notNull().default(""),
+    description: text("description").notNull().default(""),
+    studentName: text("student_name"),
+    codeUrl: text("code_url"),
+    projectUrl: text("project_url"),
+  },
+  (t) => [index("gsoc_projects_org_year_idx").on(t.orgId, t.year)],
+)
+
+// ───────────────────────────── Discovery: repos ─────────────────────────────
+
+export const repos = dq.table(
+  "repos",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey(),
+    fullName: text("full_name").notNull(),
+    owner: text("owner").notNull(),
+    name: text("name").notNull(),
+    description: text("description"),
+    language: text("language"),
+    topics: text("topics").array().notNull().default(sql`'{}'::text[]`),
+    license: text("license"),
+    stars: integer("stars").notNull().default(0),
+    forks: integer("forks").notNull().default(0),
+    openIssues: integer("open_issues").notNull().default(0),
+    /** Open beginner issues we hold for this repo, kept by the issues jobs. */
+    goodFirstIssues: integer("good_first_issues").notNull().default(0),
+    archived: boolean("archived").notNull().default(false),
+    homepage: text("homepage"),
+    ownerAvatarUrl: text("owner_avatar_url"),
+    gsocOrgId: integer("gsoc_org_id").references(() => gsocOrgs.id, { onDelete: "set null" }),
+    repoCreatedAt: timestamp("repo_created_at", { withTimezone: true }),
+    pushedAt: timestamp("pushed_at", { withTimezone: true }),
+    crawledAt: timestamp("crawled_at", { withTimezone: true }).notNull().defaultNow(),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("repos_full_name_uq").on(sql`lower(${t.fullName})`),
+    index("repos_stars_idx").on(t.stars.desc(), t.id),
+    index("repos_language_stars_idx").on(t.language, t.stars.desc()),
+    index("repos_owner_idx").on(sql`lower(${t.owner})`),
+    index("repos_topics_idx").using("gin", t.topics),
+    index("repos_gsoc_idx").on(t.gsocOrgId),
+    index("repos_pushed_idx").on(t.pushedAt),
+  ],
+)
+
+/** Daily star counts; trending is the growth over 1, 7 or 30 days. */
+export const repoStarHistory = dq.table(
+  "repo_star_history",
+  {
+    repoId: bigint("repo_id", { mode: "number" })
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    date: date("date", { mode: "string" }).notNull(),
+    stars: integer("stars").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.repoId, t.date] }), index("repo_star_history_date_idx").on(t.date)],
+)
+
+// ───────────────────────────── Discovery: issues ─────────────────────────────
+
+export const issues = dq.table(
+  "issues",
+  {
+    /** "owner/name#number", lower-cased: stable across sources, some of which have no GitHub id. */
+    key: text("key").primaryKey(),
+    githubId: bigint("github_id", { mode: "number" }),
+    repoFullName: text("repo_full_name").notNull(),
+    repoOwner: text("repo_owner").notNull(),
+    repoId: bigint("repo_id", { mode: "number" }).references(() => repos.id, { onDelete: "set null" }),
+    number: integer("number").notNull(),
+    title: text("title").notNull(),
+    url: text("url").notNull(),
+    state: text("state").$type<"open" | "closed">().notNull().default("open"),
+    labels: text("labels").array().notNull().default(sql`'{}'::text[]`),
+    difficulty: text("difficulty").$type<"beginner" | "intermediate" | "advanced">(),
+    author: text("author"),
+    assignees: integer("assignees").notNull().default(0),
+    comments: integer("comments").notNull().default(0),
+    linkedPr: boolean("linked_pr").notNull().default(false),
+    isBounty: boolean("is_bounty").notNull().default(false),
+    bountyAmountCents: integer("bounty_amount_cents"),
+    bountyCurrency: text("bounty_currency"),
+    bountyConfidence: real("bounty_confidence"),
+    sources: text("sources").array().notNull().default(sql`'{}'::text[]`),
+    issueCreatedAt: timestamp("issue_created_at", { withTimezone: true }),
+    issueUpdatedAt: timestamp("issue_updated_at", { withTimezone: true }),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    stateCheckedAt: timestamp("state_checked_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("issues_open_created_idx").on(t.state, t.issueCreatedAt.desc()),
+    index("issues_open_updated_idx").on(t.state, t.issueUpdatedAt.desc()),
+    index("issues_bounty_idx").on(t.state, t.bountyAmountCents.desc()).where(sql`${t.isBounty}`),
+    index("issues_labels_idx").using("gin", t.labels),
+    index("issues_repo_idx").on(t.repoId),
+    index("issues_owner_idx").on(sql`lower(${t.repoOwner})`),
+    index("issues_state_checked_idx").on(t.stateCheckedAt),
+    index("issues_first_seen_idx").on(t.firstSeenAt),
+  ],
+)
+
+/** A user's saved issue filter, with an optional weekly alert of new matches. */
+export const savedFilters = dq.table(
+  "saved_filters",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    query: jsonb("query").$type<Record<string, unknown>>().notNull(),
+    alert: text("alert").$type<"none" | "weekly">().notNull().default("none"),
+    lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }).notNull().defaultNow(),
+    newMatches: integer("new_matches").notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [index("saved_filters_user_idx").on(t.userId)],
+)
+
+export type GsocOrg = typeof gsocOrgs.$inferSelect
+export type Repo = typeof repos.$inferSelect
+export type Issue = typeof issues.$inferSelect
+export type SavedFilter = typeof savedFilters.$inferSelect
 
 export type User = typeof users.$inferSelect
 export type GithubAccount = typeof githubAccounts.$inferSelect

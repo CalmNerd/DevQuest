@@ -7,6 +7,7 @@ import { motion } from "framer-motion"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge, Button } from "@/components/ui"
 import type { GSoCOrganizationSummary } from "@/types/gsoc.types"
+import { browserApi } from "@/lib/api/browser"
 
 export default function GSoCOrganizationsPreview() {
   const [orgs, setOrgs] = useState<GSoCOrganizationSummary[]>([])
@@ -19,12 +20,12 @@ export default function GSoCOrganizationsPreview() {
       try {
         setLoading(true)
         setError(null)
-        const res = await fetch(`/api/gsoc/organizations?limit=6`)
-        if (!res.ok) throw new Error("Failed to fetch GSoC orgs")
-        const data = await res.json()
-        setOrgs(data.organizations || [])
-        setLatestYear(typeof data.latestYear === "number" ? data.latestYear : null)
-      } catch (e) {
+        // Latest year's orgs with the most projects (the API sorts by total projects).
+        const all = await browserApi.call("gsocOrgs", {})
+        const year = all.years[0] ?? null
+        setOrgs(all.organizations.filter((o) => year === null || o.years.includes(year)).slice(0, 6) as GSoCOrganizationSummary[])
+        setLatestYear(year)
+      } catch {
         setError("Failed to load GSoC organizations")
       } finally {
         setLoading(false)

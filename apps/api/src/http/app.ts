@@ -13,6 +13,9 @@ import { profileRoutes } from "../features/profile/routes"
 import { platformRoutes } from "../features/platform/routes"
 import { leaderboardRoutes } from "../features/leaderboard/routes"
 import { cardRoutes } from "../features/cards/routes"
+import { issueRoutes } from "../features/issues/routes"
+import { repoRoutes } from "../features/repos/routes"
+import { gsocRoutes } from "../features/gsoc/routes"
 
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"])
 
@@ -59,6 +62,9 @@ export function createApp(c: Container) {
   platformRoutes(app, c)
   leaderboardRoutes(app, c)
   cardRoutes(app, c)
+  issueRoutes(app, c)
+  repoRoutes(app, c)
+  gsocRoutes(app, c)
 
   app.notFound((ctx) => ctx.json({ error: { code: "not_found", message: "Not found" } }, 404))
   app.onError((err, ctx) => {
