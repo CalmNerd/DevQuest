@@ -13,7 +13,7 @@
     "lint": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
     "generate": "drizzle-kit generate",
-    "migrate": "tsx src/cli-migrate.ts",
+    "migrate": "tsx --env-file-if-exists=../../apps/api/.env src/cli-migrate.ts",
     "check:drift": "drizzle-kit generate --name drift-check && test -z \"$(git status --porcelain -- migrations)\" || (echo \"Schema changed without a committed migration. Run pnpm db:generate.\" && exit 1)"
   },
   "dependencies": {
