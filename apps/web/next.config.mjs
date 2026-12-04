@@ -14,10 +14,7 @@ const nextConfig = {
   // Old URLs from before the API split.
   async redirects() {
     return [
-      { source: '/issues-list', destination: '/issues', permanent: true },
       { source: '/profile/:username', destination: '/u/:username', permanent: true },
-      { source: '/repositories/discover', destination: '/repositories/explore', permanent: true },
-      { source: '/repositories/advanced', destination: '/repositories/explore', permanent: true },
     ]
   },
   async headers() {

@@ -1,4 +1,5 @@
 import crypto from "node:crypto"
+import { historyRoutes } from "../features/games/history"
 import { githubProxyRoutes } from "../features/github-proxy/routes"
 import { Hono } from "hono"
 import { ZodError } from "zod"
@@ -54,7 +55,7 @@ export function createApp(c: Container) {
     if (MUTATING.has(ctx.req.method)) {
       const origin = ctx.req.header("origin")
       const serverToServer = !origin && ctx.req.header("authorization")?.startsWith("Session ")
-      if (!serverToServer && origin !== webOrigin) throw new ApiError(403, "forbidden", "Cross-origin request rejected")
+      if (!serverToServer && origin !== webOrigin && !sameLocalOrigin(origin, webOrigin, c.env.NODE_ENV)) throw new ApiError(403, "forbidden", "Cross-origin request rejected")
     }
     await next()
     // Public reads set their own Cache-Control; everything else stays out of shared caches.
@@ -73,6 +74,7 @@ export function createApp(c: Container) {
   gsocPrepRoutes(app, c)
   sessionRoutes(app, c)
   duelRoutes(app, c)
+  historyRoutes(app, c)
 
   app.notFound((ctx) => ctx.json({ error: { code: "not_found", message: "Not found" } }, 404))
   app.onError((err, ctx) => {
@@ -85,4 +87,21 @@ export function createApp(c: Container) {
     return ctx.json({ error: { code: "internal", message: "Something went wrong" } }, 500)
   })
   return app
+}
+
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"])
+
+/**
+ * In development, localhost, 127.0.0.1 and [::1] on the same port are the same app: opening
+ * the site at 127.0.0.1 while WEB_ORIGIN says localhost shouldn't break every button.
+ */
+function sameLocalOrigin(origin: string | undefined, webOrigin: string, env: string) {
+  if (env === "production" || !origin) return false
+  try {
+    const a = new URL(origin)
+    const b = new URL(webOrigin)
+    return LOOPBACK.has(a.hostname) && LOOPBACK.has(b.hostname) && a.port === b.port && a.protocol === b.protocol
+  } catch {
+    return false
+  }
 }

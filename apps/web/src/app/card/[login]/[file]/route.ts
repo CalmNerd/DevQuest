@@ -34,8 +34,11 @@ export async function GET(request: Request, { params }: { params: { login: strin
     svg = renderCard(variant, card, options.data)
   } catch (error) {
     if (error instanceof ApiError && error.code === 'feature_disabled') return new Response('Cards are turned off', { status: 404 })
+    if (error instanceof ApiError && error.status === 429) {
+      return new Response(errorSvg('Too many new lookups. Try again soon.'), { status: 429, headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' } })
+    }
     if (error instanceof ApiError && error.status === 404) {
-      return new Response(errorSvg('This user has not joined DevQuest yet.'), { status: 404, headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, s-maxage=300' } })
+      return new Response(errorSvg('No GitHub user with that name.'), { status: 404, headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, s-maxage=300' } })
     }
     throw error
   }

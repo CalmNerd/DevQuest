@@ -70,6 +70,11 @@ describe.skipIf(!TEST_DB)("phase 4: games, duels, GSoC prep", () => {
     expect(done.pointsAwarded).toBe(Math.floor(done.score / 10))
     const [ledger] = await c.db.select().from(pointsLedger).where(and(eq(pointsLedger.userId, me.user.id), eq(pointsLedger.ref, `game:${s.id}`)))
     expect(ledger).toMatchObject({ source: "game", amount: done.pointsAwarded })
+
+    // The run is in the player's history.
+    const history = (await me.call("/v1/users/solo/games")).body
+    expect(history.stats).toMatchObject({ runs: 1, bestScore: done.score, correctPercent: 90, pointsEarned: done.pointsAwarded })
+    expect(history.recent[0]).toMatchObject({ id: s.id, mode: "solo", correct: 9, pointsAwarded: done.pointsAwarded, flagged: false })
   })
 
   it("counts a round past its deadline as missed and flags bot-like timing", async () => {

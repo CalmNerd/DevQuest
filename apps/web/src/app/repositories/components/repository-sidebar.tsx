@@ -48,22 +48,22 @@ export default function RepositorySidebar() {
       description: 'Repository overview and search'
     },
     {
-      title: 'Explore',
-      href: '/repositories/explore',
+      title: 'Discover',
+      href: '/repositories/discover',
+      icon: <Search className="h-4 w-4" />,
+      description: 'Discover repositories by topics and languages'
+    },
+    {
+      title: 'Advanced',
+      href: '/repositories/advanced',
       icon: <Filter className="h-4 w-4" />,
-      description: 'Filter repositories by language, topic, stars and more'
+      description: 'Advanced repository filtering options'
     },
     {
       title: 'Trending',
       href: '/repositories/trending',
       icon: <TrendingUp className="h-4 w-4" />,
-      description: 'Most stars gained over 1, 7 or 30 days'
-    },
-    {
-      title: 'GitHub Trending',
-      href: '/repositories/github-trending',
-      icon: <Search className="h-4 w-4" />,
-      description: "GitHub's own trending page"
+      description: 'Trending repositories by time period'
     }
   ]
 

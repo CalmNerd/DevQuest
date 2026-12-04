@@ -4,6 +4,7 @@ import { publicApi } from '@/lib/api/server'
 import Header from '@/components/layout/Header'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { GameHistory } from '@/components/games/GameHistory'
 
 export const dynamic = 'force-dynamic'
 
@@ -98,6 +99,7 @@ export default async function GamesPage() {
             ))}
           </div>
         </section>
+        <GameHistory />
       </main>
     </>
   )

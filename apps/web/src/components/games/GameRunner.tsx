@@ -104,7 +104,11 @@ export function GameRunner({ mode, game, difficulty }: { mode: 'solo' | 'daily';
               <p className="text-sm text-muted-foreground">This run was flagged for unusual timing, so it earns no points.</p>
             ) : (
               <p className="text-sm text-muted-foreground">
-                {session.pointsAwarded ? `${session.pointsAwarded} DevQuest points added.` : 'Practice run: the first few runs each day earn points.'}
+                {session.pointsAwarded ? `${session.pointsAwarded} DevQuest points added.` : 'Practice run: the first few runs each day earn points.'} Saved to your{' '}
+                <Link className="underline" href="/games">
+                  game history
+                </Link>
+                .
               </p>
             )}
             <div className="flex gap-2">

@@ -54,6 +54,7 @@ export function githubProxyRoutes(app: Hono<AppEnv>, c: Container) {
     } catch (error) {
       const status = (error as { status?: number }).status
       if (status === 404) throw notFound("Not found on GitHub")
+      if (status === 401) throw new ApiError(503, "internal", "GitHub rejected the server's token (GITHUB_TOKEN). Sign in to search with your own account.")
       if (status === 422) throw new ApiError(400, "bad_request", "GitHub couldn't run that search. Try fewer or simpler filters.")
       if (status === 403 || status === 429) throw new ApiError(429, "rate_limited", "GitHub's search limit was reached. Try again in a minute.")
       throw error
@@ -80,7 +81,12 @@ export function githubProxyRoutes(app: Hono<AppEnv>, c: Container) {
   mount(app, c, routes.githubRepo, async ({ ctx, user, params }) => {
     const data = await cached(`gh:repo:${params.owner.toLowerCase()}/${params.repo.toLowerCase()}`, TTL.repo, requester(ctx, user), async (gh) => {
       const res = await gh.request("GET /repos/{owner}/{repo}", { owner: params.owner, repo: params.repo })
-      return res.data as unknown as Record<string, unknown>
+      // The issue list shows a repo's language mix, as before.
+      const languages = await gh
+        .request("GET /repos/{owner}/{repo}/languages", { owner: params.owner, repo: params.repo })
+        .then((r) => r.data)
+        .catch(() => ({}))
+      return { ...(res.data as unknown as Record<string, unknown>), languages }
     })
     ctx.header("Cache-Control", `public, s-maxage=${TTL.repo}`)
     return data

@@ -38,7 +38,8 @@ const Header = () => {
         { href: '/gsoc', label: 'GSoC' },
         { href: '/games', label: 'Games' },
         { href: '/repositories', label: 'Explore Repos' },
-        { href: '/issues', label: 'Hunt Issues' },
+        { href: '/issues-list', label: 'Hunt Issues' },
+        { href: '/cards', label: 'Share Cards' },
     ]
 
     // Check if we should show sidebar trigger

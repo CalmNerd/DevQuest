@@ -7,9 +7,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
+import Header from '@/components/layout/Header'
 import { Heatmap } from '@/components/profile/Heatmap'
 import { AchievementBadges } from '@/components/achievements/AchievementBadges'
 import { GitHubAchievementsBadge } from '@/components/achievements/GitHubAchievementsBadge'
+import { GameHistory } from '@/components/games/GameHistory'
 
 export const dynamic = 'force-dynamic'
 
@@ -65,6 +67,8 @@ export default async function ProfilePage({ params }: Props) {
   const leveled = achievements.filter((a) => a.kind !== 'event')
 
   return (
+    <>
+    <Header />
     <main className="container mx-auto max-w-5xl space-y-6 px-4 py-10">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-4">
@@ -168,6 +172,8 @@ export default async function ProfilePage({ params }: Props) {
         </CardContent>
       </Card>
 
+      <GameHistory login={profile.login} title="Games" />
+
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-base">Share cards</CardTitle>
@@ -182,5 +188,6 @@ export default async function ProfilePage({ params }: Props) {
 
       {profile.syncedAt && <p className="text-xs text-muted-foreground">Synced {new Date(profile.syncedAt).toUTCString()}</p>}
     </main>
+    </>
   )
 }

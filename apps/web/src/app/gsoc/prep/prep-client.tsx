@@ -154,7 +154,7 @@ export function PrepClient({ orgs }: { orgs: Org[] }) {
       </Card>
       <p className="text-sm text-muted-foreground">
         Your first pull request to a target organization unlocks the “First PR to a GSoC org” achievement. Merged PRs there earn 10 points each. Add a{' '}
-        <code>gsoc</code> card to your README from your <Link className="underline" href="/me">dashboard</Link>.
+        <code>gsoc</code> card to your README from <Link className="underline" href="/cards">Share cards</Link>.
       </p>
     </div>
   )

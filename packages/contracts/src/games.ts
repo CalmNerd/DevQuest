@@ -94,6 +94,31 @@ export const gsocTarget = z.object({
   trackedAt: z.string().nullable(),
 })
 
+export const gameHistory = z.object({
+  stats: z.object({
+    runs: z.number(),
+    bestScore: z.number(),
+    correctPercent: z.number(),
+    pointsEarned: z.number(),
+    dailyPlayed: z.number(),
+    bestDaily: z.number().nullable(),
+  }),
+  rating: rating.nullable(),
+  recent: z.array(
+    z.object({
+      id: z.string().uuid(),
+      game: gameInfo,
+      mode: z.enum(["solo", "daily"]),
+      score: z.number(),
+      correct: z.number(),
+      rounds: z.number(),
+      finishedAt: z.string(),
+      pointsAwarded: z.number(),
+      flagged: z.boolean(),
+    }),
+  ),
+})
+
 const gameBody = z.object({
   mode: z.enum(["solo", "daily"]),
   game: z.string().min(1).max(40).optional(),
@@ -114,6 +139,16 @@ export const gameRoutes = {
     feature: "games",
     query: z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }),
     response: z.object({ day: z.string(), game: gameInfo, difficulty: z.number(), rounds: z.number(), players: z.number(), board: z.array(dailyEntry) }),
+  }),
+
+  /** A player's finished runs and totals; public, like the rest of a profile. */
+  userGames: defineRoute({
+    method: "GET",
+    path: "/users/:login/games",
+    access: "public",
+    feature: "games",
+    params: z.object({ login: z.string().min(1).max(39) }),
+    response: gameHistory,
   }),
 
   duelQueue: defineRoute({ method: "GET", path: "/duels/queue", access: "user", feature: "games", response: queueStatus }),
