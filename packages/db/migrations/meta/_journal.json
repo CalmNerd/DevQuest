@@ -29,6 +29,13 @@
       "when": 1796343295417,
       "tag": "0003_games",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796423684621,
+      "tag": "0004_public_lookup",
+      "breakpoints": true
     }
   ]
 }

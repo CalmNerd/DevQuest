@@ -1,8 +1,8 @@
 import type { Hono } from "hono"
-import { and, eq, inArray } from "drizzle-orm"
+import { and, desc, eq, inArray } from "drizzle-orm"
 import { routes } from "@devquest/contracts"
 import { previousPeriodKey } from "@devquest/core"
-import { lbArchive, users } from "@devquest/db"
+import { jobRuns, lbArchive, profileSnapshots, users } from "@devquest/db"
 import type { LeaderboardEntry } from "@devquest/ports"
 import type { Container } from "../../composition-root"
 import { ApiError } from "../../http/errors"
@@ -15,7 +15,11 @@ export function leaderboardRoutes(app: Hono<AppEnv>, c: Container) {
   async function decorate(metric: string, periodKey: string, scope: string, entries: LeaderboardEntry[]) {
     if (!entries.length) return []
     const ids = entries.map((e) => e.userId)
-    const people = await c.db.select({ id: users.id, login: users.login, name: users.name, avatarUrl: users.avatarUrl }).from(users).where(inArray(users.id, ids))
+    const people = await c.db
+      .select({ id: users.id, login: users.login, name: users.name, avatarUrl: users.avatarUrl, stats: profileSnapshots.stats, followers: profileSnapshots.followers, repos: profileSnapshots.repos })
+      .from(users)
+      .leftJoin(profileSnapshots, eq(profileSnapshots.userId, users.id))
+      .where(inArray(users.id, ids))
     const prevKey = previousPeriodKey(periodKey)
     const prev = prevKey
       ? await c.db
@@ -28,7 +32,17 @@ export function leaderboardRoutes(app: Hono<AppEnv>, c: Container) {
     return entries.flatMap((e) => {
       const p = byId.get(e.userId)
       if (!p) return []
-      return [{ rank: e.rank, value: e.value, previousRank: prevRank.get(e.userId) ?? null, user: { login: p.login, name: p.name, avatarUrl: p.avatarUrl } }]
+      const user = {
+        login: p.login,
+        name: p.name,
+        avatarUrl: p.avatarUrl,
+        bio: p.stats?.bio ?? null,
+        location: p.stats?.location ?? null,
+        followers: p.followers ?? undefined,
+        publicRepos: p.repos ?? undefined,
+        createdAt: p.stats?.createdAt ?? null,
+      }
+      return [{ rank: e.rank, value: e.value, previousRank: prevRank.get(e.userId) ?? null, user }]
     })
   }
 
@@ -40,11 +54,29 @@ export function leaderboardRoutes(app: Hono<AppEnv>, c: Container) {
   mount(app, c, routes.leaderboard, async ({ ctx, params, query }) => {
     const periodKey = keyFor(params.metric, query.period)
     const offset = decodeCursor(query.cursor)
-    const entries = await c.leaderboard.range({ metric: params.metric, period: periodKey, scope: query.scope }, { offset, limit: query.limit + 1 })
+    const key = { metric: params.metric, period: periodKey, scope: query.scope }
+    const [entries, total, [refreshed]] = await Promise.all([
+      c.leaderboard.range(key, { offset, limit: query.limit + 1 }),
+      c.leaderboard.count(key),
+      c.db
+        .select({ at: jobRuns.finishedAt })
+        .from(jobRuns)
+        .where(and(eq(jobRuns.job, "leaderboard.refresh"), eq(jobRuns.status, "succeeded")))
+        .orderBy(desc(jobRuns.finishedAt))
+        .limit(1),
+    ])
     const more = entries.length > query.limit
     const items = await decorate(params.metric, periodKey, query.scope, entries.slice(0, query.limit))
     ctx.header("Cache-Control", "public, s-maxage=60, stale-while-revalidate=600")
-    return { items, nextCursor: more ? encodeCursor(offset + query.limit) : null, periodKey, previousPeriodKey: previousPeriodKey(periodKey), scope: query.scope }
+    return {
+      items,
+      nextCursor: more ? encodeCursor(offset + query.limit) : null,
+      periodKey,
+      previousPeriodKey: previousPeriodKey(periodKey),
+      scope: query.scope,
+      total,
+      updatedAt: refreshed?.at?.toISOString() ?? null,
+    }
   })
 
   mount(app, c, routes.leaderboardMe, async ({ user, params, query }) => {

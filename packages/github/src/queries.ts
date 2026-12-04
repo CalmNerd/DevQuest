@@ -27,9 +27,42 @@ export interface YearContributions {
   days: { date: string; count: number }[]
 }
 
-const PROFILE_QUERY = /* GraphQL */ `
-  query Profile($cursor: String) {
-    viewer {
+/**
+ * Who a query is about: the token's own user, or any public user by login. Both answer under
+ * the `viewer` key (an alias for `user(login:)`), so one parser serves both.
+ */
+export type Subject = { kind: "viewer" } | { kind: "login"; login: string }
+
+const root = (s: Subject) => (s.kind === "viewer" ? "viewer" : "viewer: user(login: $login)")
+const loginVar = (s: Subject) => (s.kind === "viewer" ? "" : "$login: String!, ")
+const loginArg = (s: Subject) => (s.kind === "viewer" ? {} : { login: s.login })
+
+/** The login isn't a GitHub user (missing, or an organization). */
+export class GitHubUserNotFoundError extends Error {
+  constructor(login: string) {
+    super(`GitHub user ${login} not found`)
+    this.name = "GitHubUserNotFoundError"
+  }
+}
+
+const isNotFound = (error: unknown) =>
+  typeof error === "object" && error !== null && Array.isArray((error as { errors?: unknown }).errors) && (error as { errors: { type?: string }[] }).errors.some((e) => e.type === "NOT_FOUND")
+
+async function ask<T extends { viewer: unknown }>(gh: GitHubClient, s: Subject, query: string, vars: Record<string, unknown>): Promise<T> {
+  let data: T
+  try {
+    data = await gh.graphql<T>(query, { ...vars, ...loginArg(s) })
+  } catch (error) {
+    if (s.kind === "login" && isNotFound(error)) throw new GitHubUserNotFoundError(s.login)
+    throw error
+  }
+  if (!data?.viewer) throw new GitHubUserNotFoundError(s.kind === "login" ? s.login : "viewer")
+  return data
+}
+
+const profileQuery = (s: Subject) => /* GraphQL */ `
+  query Profile(${loginVar(s)}$cursor: String) {
+    ${root(s)} {
       databaseId login name avatarUrl bio location company websiteUrl twitterUsername createdAt
       followers { totalCount }
       repositories(first: 100, after: $cursor, ownerAffiliations: OWNER, isFork: false, privacy: PUBLIC) {
@@ -42,9 +75,9 @@ const PROFILE_QUERY = /* GraphQL */ `
   }
 `
 
-const YEAR_QUERY = /* GraphQL */ `
-  query Year($from: DateTime!, $to: DateTime!) {
-    viewer {
+const yearQuery = (s: Subject) => /* GraphQL */ `
+  query Year(${loginVar(s)}$from: DateTime!, $to: DateTime!) {
+    ${root(s)} {
       contributionsCollection(from: $from, to: $to) {
         totalPullRequestContributions
         totalPullRequestReviewContributions
@@ -78,15 +111,15 @@ interface ProfilePage {
   }
 }
 
-/** Profile, repos (paged) and contribution years for the token's own user. */
-export async function fetchViewerProfile(gh: GitHubClient, maxPages = 10): Promise<ViewerProfile> {
+/** Profile, repos (paged) and contribution years for the token's own user, or a public user by login. */
+export async function fetchViewerProfile(gh: GitHubClient, maxPages = 10, subject: Subject = { kind: "viewer" }): Promise<ViewerProfile> {
   let cursor: string | null = null
   let first: ProfilePage["viewer"] | null = null
   let stars = 0
   let forks = 0
   const langs = new Map<string, number>()
   for (let page = 0; page < maxPages; page++) {
-    const data: ProfilePage = await gh.graphql<ProfilePage>(PROFILE_QUERY, { cursor })
+    const data: ProfilePage = await ask<ProfilePage>(gh, subject, profileQuery(subject), { cursor })
     first ??= data.viewer
     for (const repo of data.viewer.repositories.nodes) {
       stars += repo.stargazerCount
@@ -129,8 +162,13 @@ interface YearPage {
   }
 }
 
-export async function fetchYearContributions(gh: GitHubClient, year: number): Promise<YearContributions> {
-  const data = await gh.graphql<YearPage>(YEAR_QUERY, { from: `${year}-01-01T00:00:00Z`, to: `${year}-12-31T23:59:59Z` })
+export async function fetchYearContributions(gh: GitHubClient, year: number, subject: Subject = { kind: "viewer" }): Promise<YearContributions> {
+  return fetchRangeContributions(gh, `${year}-01-01T00:00:00Z`, `${year}-12-31T23:59:59Z`, subject)
+}
+
+/** Contributions in a window of at most one year (GitHub's limit for one collection). */
+export async function fetchRangeContributions(gh: GitHubClient, from: string, to: string, subject: Subject = { kind: "viewer" }): Promise<YearContributions> {
+  const data = await ask<YearPage>(gh, subject, yearQuery(subject), { from, to })
   const c = data.viewer.contributionsCollection
   return {
     pullRequests: c.totalPullRequestContributions,

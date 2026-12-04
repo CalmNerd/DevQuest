@@ -16,4 +16,6 @@ export interface Leaderboard {
   range(key: LeaderboardKey, opts: { offset: number; limit: number }): Promise<LeaderboardEntry[]>
   rankOf(key: LeaderboardKey, userId: string): Promise<LeaderboardEntry | null>
   around(key: LeaderboardKey, userId: string, radius: number): Promise<LeaderboardEntry[]>
+  /** How many users are on the board. */
+  count(key: LeaderboardKey): Promise<number>
 }

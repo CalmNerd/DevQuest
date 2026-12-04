@@ -26,8 +26,10 @@ export interface TokenStore {
   markNeedsReauth(userId: string): Promise<void>
 }
 
+type TokenClass = "user" | "installation" | "pat"
+
 export interface BudgetObserver {
-  (sample: { tokenClass: "user" | "installation"; remaining: number; limit: number; resource: string }): void
+  (sample: { tokenClass: TokenClass; remaining: number; limit: number; resource: string }): void
 }
 
 export interface BrokerOptions {
@@ -36,6 +38,11 @@ export interface BrokerOptions {
   oauth: OAuthAppCredentials
   cache?: Cache
   app?: { appId: string; privateKey: string; publicInstallations: number[] }
+  /**
+   * Personal access tokens for public reads when no App installation is configured (the
+   * old app's GITHUB_TOKEN). Rotated by remaining budget, like installations.
+   */
+  publicTokens?: string[]
   onBudget?: BudgetObserver
   log?: Pick<Console, "warn" | "error">
   fetch?: typeof fetch
@@ -54,6 +61,7 @@ const ETAG_TTL_SECONDS = 6 * 60 * 60
  */
 export class TokenBroker {
   private readonly installationBudget = new Map<number, number>()
+  private readonly patBudget = new Map<number, number>()
 
   constructor(private readonly opts: BrokerOptions) {}
 
@@ -64,8 +72,14 @@ export class TokenBroker {
       case "installation":
         return this.forInstallation(ctx.installationId)
       case "app-public": {
-        const ids = this.opts.app?.publicInstallations ?? []
-        if (ids.length === 0) throw new NoTokenError("No public GitHub App installations configured")
+        const ids = this.opts.app ? this.opts.app.publicInstallations : []
+        if (ids.length === 0) {
+          // No App installations: fall back to personal access tokens, as the old app did.
+          const pats = this.opts.publicTokens ?? []
+          if (pats.length === 0) throw new NoTokenError("No GitHub token for public data: set GITHUB_TOKEN, or GitHub App installations")
+          const i = [...pats.keys()].sort((a, b) => (this.patBudget.get(b) ?? Infinity) - (this.patBudget.get(a) ?? Infinity))[0]
+          return this.build({ auth: pats[i] }, "pat", `pat:${i}`, (remaining) => this.patBudget.set(i, remaining))
+        }
         // Rotate by remaining budget: unknown budgets count as full.
         const best = [...ids].sort((a, b) => (this.installationBudget.get(b) ?? Infinity) - (this.installationBudget.get(a) ?? Infinity))[0]
         return this.forInstallation(best)
@@ -152,7 +166,7 @@ export class TokenBroker {
 
   private build(
     authOptions: Record<string, unknown>,
-    tokenClass: "user" | "installation",
+    tokenClass: TokenClass,
     cacheScope: string,
     onRemaining?: (remaining: number) => void,
   ): GitHubClient {
@@ -198,7 +212,7 @@ export class TokenBroker {
     return client
   }
 
-  private observe(tokenClass: "user" | "installation", headers: Record<string, string | undefined>, onRemaining?: (n: number) => void) {
+  private observe(tokenClass: TokenClass, headers: Record<string, string | undefined>, onRemaining?: (n: number) => void) {
     const remaining = Number(headers["x-ratelimit-remaining"])
     const limit = Number(headers["x-ratelimit-limit"])
     if (Number.isFinite(remaining)) {

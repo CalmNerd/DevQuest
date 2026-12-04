@@ -75,8 +75,10 @@ export async function computeBoard(c: Container, metric: Metric, key: string, no
       .where(gte(ratings.games, PROVISIONAL_GAMES))
     return rows.map((r) => ({ ...r, value: Number(r.value) }))
   }
-  const field = { streak: "currentStreak", stars: null, pull_requests: "pullRequests", reviews: "reviews" }[metric]
-  const value = field ? sql<number>`coalesce((${profileSnapshots.stats}->>${field})::int, 0)` : sql<number>`${profileSnapshots.stars}`
+  // Streak ranks the longest run of contribution days, as the old leaderboard did.
+  const column = { stars: profileSnapshots.stars, followers: profileSnapshots.followers, repos: profileSnapshots.repos }[metric as "stars"]
+  const field = { streak: "longestStreak", pull_requests: "pullRequests", reviews: "reviews" }[metric as "streak"]
+  const value = column ? sql<number>`${column}` : sql<number>`coalesce((${profileSnapshots.stats}->>${field})::int, 0)`
   const rows = await c.db
     .select({ userId: profileSnapshots.userId, value, language: lang })
     .from(profileSnapshots)

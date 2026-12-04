@@ -1,30 +1,28 @@
-import type { Hono } from "hono"
+import type { Context, Hono } from "hono"
 import { and, asc, between, eq, sql } from "drizzle-orm"
 import { routes } from "@devquest/contracts"
 import { compareProfiles, EVENT_ACHIEVEMENTS, evaluateAchievements, powerProgress } from "@devquest/core"
-import { contributionDays, profileSnapshots, syncState, userAchievements, users } from "@devquest/db"
+import { contributionDays, profileSnapshots, syncState, userAchievements, users, type User } from "@devquest/db"
 import { achievementInput, loadSnapshot, totalPoints } from "./metrics"
 import type { Container } from "../../composition-root"
 import { ApiError, notFound } from "../../http/errors"
 import { mount, type AppEnv } from "../../http/router"
 import { SYNC_DEDUPE } from "./sync"
+import { ensureProfile, requester } from "./lookup"
 
 const REFRESH_COOLDOWN_MS = 10 * 60_000
 
 export function profileRoutes(app: Hono<AppEnv>, c: Container) {
-  const byLogin = async (login: string) => {
-    const [u] = await c.db.select().from(users).where(sql`lower(${users.login}) = lower(${login})`).limit(1)
-    if (!u) throw notFound("No DevQuest user with that login")
-    return u
-  }
+  // Anyone on GitHub can be viewed; the first view stores them (see lookup.ts).
+  const byLogin = (login: string, ctx: Context<AppEnv>, user: User | null) => ensureProfile(c, login, requester(ctx, user))
 
   const powerOf = (points: number) => {
     const p = powerProgress(points)
     return { points, level: p.level, progressPercent: p.progressPercent, pointsToNext: p.pointsToNext }
   }
 
-  mount(app, c, routes.user, async ({ ctx, params }) => {
-    const u = await byLogin(params.login)
+  mount(app, c, routes.user, async ({ ctx, params, user }) => {
+    const u = await byLogin(params.login, ctx, user)
     const [snap] = await c.db.select().from(profileSnapshots).where(eq(profileSnapshots.userId, u.id)).limit(1)
     const unlocked = await c.db.select().from(userAchievements).where(eq(userAchievements.userId, u.id))
     const unlockedAt = new Map(unlocked.map((a) => [a.code, a.unlockedAt.toISOString()]))
@@ -59,13 +57,11 @@ export function profileRoutes(app: Hono<AppEnv>, c: Container) {
     }
   })
 
-  // Compare reads two snapshots; it never calls GitHub live.
-  mount(app, c, routes.compare, async ({ ctx, query }) => {
+  // Compare reads two snapshots; a login not seen before is looked up once and stored.
+  mount(app, c, routes.compare, async ({ ctx, query, user }) => {
     if (query.a.toLowerCase() === query.b.toLowerCase()) throw new ApiError(400, "bad_request", "Pick two different users to compare")
     const side = async (login: string) => {
-      const u = await byLogin(login).catch(() => {
-        throw notFound(`${login} isn't on DevQuest yet. They need to sign in once so their stats can sync.`)
-      })
+      const u = await byLogin(login, ctx, user)
       const snap = await loadSnapshot(c, u.id)
       const points = await totalPoints(c, u.id)
       const p = powerProgress(points)
@@ -83,7 +79,9 @@ export function profileRoutes(app: Hono<AppEnv>, c: Container) {
         },
       }
     }
-    const [a, b] = await Promise.all([side(query.a), side(query.b)])
+    // One after the other, so two new logins can't both slip under the rate limit at once.
+    const a = await side(query.a)
+    const b = await side(query.b)
     ctx.header("Cache-Control", "public, s-maxage=300, stale-while-revalidate=3600")
     return { a: a.summary, b: b.summary, ...compareProfiles(a.input, b.input) }
   })
@@ -93,10 +91,10 @@ export function profileRoutes(app: Hono<AppEnv>, c: Container) {
     return { showPrivateContributions: body.showPrivateContributions }
   })
 
-  mount(app, c, routes.userContributions, async ({ ctx, params, query }) => {
+  mount(app, c, routes.userContributions, async ({ ctx, params, query, user }) => {
     const span = (Date.parse(query.to) - Date.parse(query.from)) / 86_400_000
     if (!(span >= 0 && span <= 366)) throw new ApiError(400, "bad_request", "Range must be 0–366 days")
-    const u = await byLogin(params.login)
+    const u = await byLogin(params.login, ctx, user)
     const days = await c.db
       .select({ date: contributionDays.date, count: contributionDays.count })
       .from(contributionDays)

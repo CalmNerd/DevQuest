@@ -7,12 +7,13 @@ import type { Container } from "../../composition-root"
 import { notFound } from "../../http/errors"
 import { mount, type AppEnv } from "../../http/router"
 import { achievementInput, loadSnapshot, totalPoints } from "../profile/metrics"
+import { ensureProfile, requester } from "../profile/lookup"
 
-/** Compact JSON the web app's card renderer reads. Cards never call GitHub. */
+/** Compact JSON the web app's card renderer reads. Cards read stored data; only a first-ever view of a login calls GitHub. */
 export function cardRoutes(app: Hono<AppEnv>, c: Container) {
-  mount(app, c, routes.card, async ({ ctx, params }) => {
-    const [u] = await c.db.select().from(users).where(sql`lower(${users.login}) = lower(${params.login})`).limit(1)
-    if (!u) throw notFound("No DevQuest user with that login")
+  mount(app, c, routes.card, async ({ ctx, params, user }) => {
+    // A card for someone not on DevQuest yet looks them up once, like a profile view.
+    const u = await ensureProfile(c, params.login, requester(ctx, user))
     const snap = await loadSnapshot(c, u.id)
     const points = await totalPoints(c, u.id)
     const p = powerProgress(points)

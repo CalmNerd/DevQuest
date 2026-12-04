@@ -2,7 +2,7 @@ import * as Sentry from "@sentry/node"
 import type pg from "pg"
 import { jobRuns, createDb, createPool, type Database } from "@devquest/db"
 import type { BackendEnv } from "@devquest/config"
-import type { Cache, Flags, IssueSource, IssueStateReader, JobQueue, Leaderboard, Realtime, RepoSource, RepoStatsReader } from "@devquest/ports"
+import type { Cache, Flags, IssueSource, IssueStateReader, JobQueue, Leaderboard, RateLimiter, Realtime, RepoSource, RepoStatsReader } from "@devquest/ports"
 import { TokenBroker, TokenCipher } from "@devquest/github"
 import { MemoryCache } from "@devquest/cache-memory"
 import { UpstashCache } from "@devquest/cache-upstash"
@@ -20,6 +20,7 @@ import { AlgoraIssueSource } from "@devquest/issues-algora"
 import { createLogger, type Logger } from "./logger"
 import { dbTokenStore } from "./token-store"
 import { registerJobs } from "./jobs"
+import { PostgresRateLimiter } from "./rate-limiter"
 
 /**
  * The only place adapters are wired to ports. Feature code receives a Container and talks
@@ -41,6 +42,8 @@ export interface Container {
   discovery: Discovery
   /** Pub/sub for live features (duels). */
   realtime: Realtime
+  /** Limits public lookups that reach GitHub. */
+  rateLimiter: RateLimiter
 }
 
 /** Discovery adapters (phase 3): one per source. Crawls run on the app's public installations. */
@@ -105,6 +108,7 @@ export function buildContainer(env: BackendEnv, overrides: ContainerOverrides = 
       env.GITHUB_APP_ID && env.GITHUB_APP_PRIVATE_KEY
         ? { appId: env.GITHUB_APP_ID, privateKey: env.GITHUB_APP_PRIVATE_KEY.replace(/\\n/g, "\n"), publicInstallations: env.GITHUB_APP_PUBLIC_INSTALLATIONS.map(Number) }
         : undefined,
+    publicTokens: env.GITHUB_TOKEN,
     onBudget: (s) => log.debug({ githubBudget: s }, "github budget"),
     log: { warn: (m: string) => log.warn(m), error: (m: string) => log.error(m) },
   })
@@ -126,7 +130,7 @@ export function buildContainer(env: BackendEnv, overrides: ContainerOverrides = 
       ? new PostgresRealtime({ connectionString: env.DATABASE_URL, pool, log: { warn: (m: string) => log.warn(m) } })
       : new MemoryRealtime())
 
-  const container: Container = { env, log, pool, db, jobs, cache, flags, leaderboard, cipher, broker, fetch: fetchImpl, discovery, realtime }
+  const container: Container = { env, log, pool, db, jobs, cache, flags, leaderboard, cipher, broker, fetch: fetchImpl, discovery, realtime, rateLimiter: new PostgresRateLimiter(db) }
   registerJobs(container, audit)
   return container
 }

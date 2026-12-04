@@ -1,4 +1,5 @@
 import crypto from "node:crypto"
+import { githubProxyRoutes } from "../features/github-proxy/routes"
 import { Hono } from "hono"
 import { ZodError } from "zod"
 import * as Sentry from "@sentry/node"
@@ -67,6 +68,7 @@ export function createApp(c: Container) {
   cardRoutes(app, c)
   issueRoutes(app, c)
   repoRoutes(app, c)
+  githubProxyRoutes(app, c)
   gsocRoutes(app, c)
   gsocPrepRoutes(app, c)
   sessionRoutes(app, c)

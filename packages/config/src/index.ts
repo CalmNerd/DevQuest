@@ -65,6 +65,14 @@ export const backendEnvSchema = z
     GITHUB_APP_PRIVATE_KEY: z.string().optional(),
     /** Comma-separated installation ids used for anonymous/public reads. */
     GITHUB_APP_PUBLIC_INSTALLATIONS: csvIds,
+    /**
+     * Personal access token(s), comma-separated, for public reads (profile lookups, issue and
+     * repo crawls) when no App installation is configured. A classic token with no scopes is enough.
+     */
+    GITHUB_TOKEN: z
+      .string()
+      .default("")
+      .transform((s) => s.split(",").map((x) => x.trim()).filter(Boolean)),
 
     /** GitHub user ids granted users.role = 'admin' when they sign in. */
     ADMIN_GITHUB_IDS: csvIds,

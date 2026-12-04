@@ -43,6 +43,11 @@ export const users = dq.table(
     country: text("country"),
     role: userRole("role").notNull().default("user"),
     showPrivateContributions: boolean("show_private_contributions").notNull().default(false),
+    /**
+     * False for profiles added by a public lookup (someone searched them): their data comes
+     * from shared tokens and they can't sign in as anything yet. Signing in claims the row.
+     */
+    claimed: boolean("claimed").notNull().default(true),
     ...timestamps,
   },
   (t) => [uniqueIndex("users_github_id_uq").on(t.githubId), index("users_login_idx").on(sql`lower(${t.login})`)],
@@ -581,3 +586,12 @@ export type DuelMatch = typeof duelMatches.$inferSelect
 export type User = typeof users.$inferSelect
 export type GithubAccount = typeof githubAccounts.$inferSelect
 export type Session = typeof sessions.$inferSelect
+
+// ───────────────────────────── Rate limits ─────────────────────────────
+
+/** Fixed-window counters for the Postgres rate limiter, keyed by e.g. `lookup:ip:<hash>`. */
+export const rateLimits = dq.table("rate_limits", {
+  key: text("key").primaryKey(),
+  windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+  count: integer("count").notNull(),
+})

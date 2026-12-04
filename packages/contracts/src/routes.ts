@@ -2,6 +2,7 @@ import { z } from "zod"
 import { defineRoute, page } from "./http"
 import { discoveryRoutes } from "./discovery"
 import { gameRoutes } from "./games"
+import { githubProxyRoutes } from "./github-proxy"
 
 export const meUser = z.object({
   id: z.string().uuid(),
@@ -57,10 +58,10 @@ export const achievement = z.object({
 
 export const power = z.object({ points: z.number(), level: z.number(), progressPercent: z.number(), pointsToNext: z.number() })
 
-export const leaderboardMetrics = ["points", "contributions", "streak", "stars", "pull_requests", "reviews", "game_rating"] as const
+export const leaderboardMetrics = ["points", "contributions", "streak", "stars", "pull_requests", "reviews", "game_rating", "followers", "repos"] as const
 export const leaderboardPeriods = ["day", "week", "month", "year", "all", "rolling30"] as const
 /** Metrics that come from the latest snapshot rather than dated rows only have an all-time board. */
-export const allTimeOnlyMetrics = ["streak", "stars", "pull_requests", "reviews", "game_rating"] as const
+export const allTimeOnlyMetrics = ["streak", "stars", "pull_requests", "reviews", "game_rating", "followers", "repos"] as const
 /** Board scopes: everyone, a top language, or users preparing for GSoC (they picked target orgs). */
 export const leaderboardScope = z.string().regex(/^(global|gsoc|language:[\w#+.-]{1,40})$/)
 
@@ -68,7 +69,17 @@ export const leaderboardEntry = z.object({
   rank: z.number(),
   value: z.number(),
   previousRank: z.number().nullable(),
-  user: z.object({ login: z.string(), name: z.string().nullable(), avatarUrl: z.string().nullable() }),
+  user: z.object({
+    login: z.string(),
+    name: z.string().nullable(),
+    avatarUrl: z.string().nullable(),
+    /** From the latest snapshot, for the row details and hover card. */
+    bio: z.string().nullable().optional(),
+    location: z.string().nullable().optional(),
+    followers: z.number().optional(),
+    publicRepos: z.number().optional(),
+    createdAt: z.string().nullable().optional(),
+  }),
 })
 
 export const compareSide = z.object({
@@ -171,7 +182,15 @@ export const routes = {
       cursor: z.string().optional(),
       limit: z.coerce.number().int().min(1).max(100).default(30),
     }),
-    response: page(leaderboardEntry).extend({ periodKey: z.string(), previousPeriodKey: z.string().nullable(), scope: z.string() }),
+    response: page(leaderboardEntry).extend({
+      periodKey: z.string(),
+      previousPeriodKey: z.string().nullable(),
+      scope: z.string(),
+      /** Everyone on this board. */
+      total: z.number(),
+      /** When the boards were last rebuilt. */
+      updatedAt: z.string().nullable(),
+    }),
   }),
   leaderboardMe: defineRoute({
     method: "GET",
@@ -217,6 +236,7 @@ export const routes = {
 
   ...discoveryRoutes,
   ...gameRoutes,
+  ...githubProxyRoutes,
 } as const
 
 export type Routes = typeof routes
