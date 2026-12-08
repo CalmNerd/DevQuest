@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server"
+import { hasAppToken } from "@/lib/github-token-pool"
 import { repositoryService } from '@/services/api/repository.service'
 
 export async function GET(request: NextRequest) {
@@ -14,7 +15,7 @@ export async function GET(request: NextRequest) {
     console.log(`[API] Fetching trending repositories - type: ${type}, period: ${period}, language: ${language}`)
 
     // Check if GitHub token is available
-    if (!process.env.GITHUB_TOKEN) {
+    if (!hasAppToken()) {
       console.error("GitHub token not found")
       return NextResponse.json(
         { error: "GitHub token not configured. Please contact the administrator." },

@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server"
+import { hasAppToken } from "@/lib/github-token-pool"
 import { repositoryService } from '@/services/api/repository.service'
 import { mockRepositories } from '@/lib/constants'
 
@@ -18,7 +19,7 @@ export async function GET(request: NextRequest) {
     console.log(`[API] Fetching repositories by license: ${license}`)
 
     // Check if GitHub token is available
-    if (!process.env.GITHUB_TOKEN) {
+    if (!hasAppToken()) {
       console.warn("GitHub token not found, returning mock data")
       const filteredMockRepos = mockRepositories.filter(repo =>
         repo.license?.key === license ||

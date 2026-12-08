@@ -4,7 +4,7 @@ import {
   RepositorySearchFilters,
   TrendingRepository
 } from '@/types/github.types'
-import { tokenEncryption } from '@/lib/encryption'
+import { githubFetch } from '@/lib/github-token-pool'
 
 class RepositoryService {
   private baseUrl = "https://api.github.com"
@@ -15,40 +15,24 @@ class RepositoryService {
   }
 
   private async makeRequest(url: string, options: RequestInit = {}) {
-    // Use user token if provided, otherwise fall back to app token
-    let token = this.userToken || process.env.GITHUB_TOKEN
-
-    // If user token is encrypted, decrypt it
-    if (this.userToken && tokenEncryption.isEncrypted(this.userToken)) {
-      try {
-        token = tokenEncryption.decryptToken(this.userToken)
-      } catch (error) {
-        console.warn('Failed to decrypt user token, falling back to app token:', error)
-        token = process.env.GITHUB_TOKEN
-      }
-    }
-
-    if (!token) {
-      throw new Error("GitHub token is required. Please set GITHUB_TOKEN environment variable or provide user token.")
-    }
-
-    const headers: Record<string, string> = {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/vnd.github+json",
-      "User-Agent": "DevQuest",
-      ...(options.headers as Record<string, string> | undefined),
-    }
-
-    const response = await fetch(url, {
-      ...options,
-      headers,
-    })
+    // User token first (if any), then rotate through app tokens on rate limit
+    const response = await githubFetch(
+      url,
+      {
+        ...options,
+        headers: {
+          Accept: "application/vnd.github+json",
+          ...(options.headers as Record<string, string> | undefined),
+        },
+      },
+      { userToken: this.userToken },
+    )
 
     if (!response.ok) {
       if (response.status === 401) {
         throw new Error("Unauthorized: Invalid GitHub token")
       }
-      if (response.status === 403) {
+      if (response.status === 403 || response.status === 429) {
         const resetTime = response.headers.get("x-ratelimit-reset")
         if (resetTime) {
           const resetDate = new Date(Number.parseInt(resetTime) * 1000)

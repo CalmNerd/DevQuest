@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server"
+import { githubFetch, hasAppToken } from "@/lib/github-token-pool"
 import { githubService } from '@/services/external/github.service'
 
 export async function GET(request: NextRequest, { params }: { params: { owner: string; repo: string } }) {
@@ -14,7 +15,7 @@ export async function GET(request: NextRequest, { params }: { params: { owner: s
     }
 
     // Check if GitHub token is available
-    if (!process.env.GITHUB_TOKEN) {
+    if (!hasAppToken()) {
       console.warn("GitHub token not found, returning mock data")
       return NextResponse.json({ error: "GitHub token not found" }, { status: 400 })
     }
@@ -30,13 +31,7 @@ export async function GET(request: NextRequest, { params }: { params: { owner: s
       // Fetch languages for the repository
       let languages = {}
       try {
-        const languagesResponse = await fetch(`https://api.github.com/repos/${owner}/${repo}/languages`, {
-          headers: {
-            Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
-            Accept: "application/vnd.github+json",
-            "User-Agent": "DevQuest",
-          },
-        })
+        const languagesResponse = await githubFetch(`https://api.github.com/repos/${owner}/${repo}/languages`)
         if (languagesResponse.ok) {
           languages = await languagesResponse.json()
         }

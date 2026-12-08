@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server"
+import { hasAppToken } from "@/lib/github-token-pool"
 import { getIssues } from '@/services/api/issues.service'
 import { mockIssues } from '@/lib/constants'
 import { getCurrentUser } from '@/lib/auth-utils'
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Check if any GitHub token is available
-    if (!userToken && !process.env.GITHUB_TOKEN) {
+    if (!userToken && !hasAppToken()) {
       console.warn("No GitHub token available, returning mock data")
       return NextResponse.json({
         total_count: mockIssues.length,
