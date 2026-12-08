@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest"
 import { eq } from "drizzle-orm"
-import { contributionDays, githubAccounts, profileSnapshots, syncState, users } from "@devquest/db"
+import { contributionDays, githubAccounts, profileSnapshots, profileStatHistory, syncState, users } from "@devquest/db"
 import { fakeFetch, json, setup, TEST_DB } from "./helpers"
 import type { Container } from "../src/composition-root"
 
@@ -62,6 +62,8 @@ describe.skipIf(!TEST_DB)("github.sync-user", () => {
     expect(snap.stats.currentStreak).toBe(2)
     expect(snap.stats.pullRequests).toBe(4)
     expect(snap.topLanguages[0].name).toBe("TypeScript")
+    const history = await c.db.select().from(profileStatHistory).where(eq(profileStatHistory.userId, u.id))
+    expect(history.map((h) => [h.date, h.stars, h.followers])).toEqual([[today, 8, 12]])
     const [state] = await c.db.select().from(syncState).where(eq(syncState.userId, u.id))
     expect(state.lastFullSync).not.toBeNull()
 

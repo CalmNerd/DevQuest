@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest"
 import { eq } from "drizzle-orm"
 import { periodKey } from "@devquest/core"
-import { contributionDays, pointsLedger, profileSnapshots, userAchievements, users, type ProfileStats } from "@devquest/db"
+import { contributionDays, pointsLedger, profileSnapshots, profileStatHistory, userAchievements, users, type ProfileStats } from "@devquest/db"
 import { setup, TEST_DB } from "./helpers"
 import type { Container } from "../src/composition-root"
 
@@ -73,8 +73,35 @@ describe.skipIf(!TEST_DB)("phase 2: points, leaderboards, compare, cards", () =>
     const go = (await (await app.request("/v1/leaderboards/contributions?period=week&scope=language:go")).json()) as { items: { user: { login: string } }[] }
     expect(go.items.map((i) => i.user.login)).toEqual(["bob"])
 
-    expect((await app.request("/v1/leaderboards/stars?period=week")).status).toBe(400)
+    expect((await app.request("/v1/leaderboards/pull_requests?period=week")).status).toBe(400)
     expect((await app.request("/v1/leaderboards/stars?period=all")).status).toBe(200)
+  })
+
+  it("serves every period for points, commits, streak, stars, repos and followers", async () => {
+    const { app, jobs, alice, bob } = await seed()
+    // Alice had 800 stars and 8 followers ten days ago; bob has no history before today.
+    await c.db.insert(profileStatHistory).values([
+      { userId: alice.id, date: daysAgo(10), stars: 800, followers: 8, repos: 3 },
+      { userId: alice.id, date: today, stars: 900, followers: 10, repos: 3 },
+      { userId: bob.id, date: today, stars: 20, followers: 10, repos: 3 },
+    ])
+    await jobs.enqueue("leaderboard.refresh", {})
+    await jobs.drain()
+
+    for (const metric of ["points", "contributions", "streak", "stars", "repos", "followers"]) {
+      for (const period of ["day", "week", "month", "year", "all"]) {
+        const res = await app.request(`/v1/leaderboards/${metric}?period=${period}`)
+        expect(res.status, `${metric} ${period}`).toBe(200)
+      }
+    }
+    const board = async (path: string) =>
+      ((await (await app.request(path)).json()) as { items: { user: { login: string }; value: number }[] }).items.map((i) => [i.user.login, i.value])
+
+    expect(await board("/v1/leaderboards/stars?period=week")).toEqual([["alice", 100]])
+    expect(await board("/v1/leaderboards/followers?period=day")).toEqual([["alice", 2]])
+    expect(await board("/v1/leaderboards/repos?period=week")).toEqual([])
+    expect(await board("/v1/leaderboards/streak?period=rolling30")).toEqual([["alice", 2], ["bob", 1]])
+    expect(await board("/v1/leaderboards/stars?period=all")).toEqual([["alice", 900], ["bob", 20]])
   })
 
   it("pages with a cursor", async () => {

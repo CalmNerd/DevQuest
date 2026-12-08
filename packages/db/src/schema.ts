@@ -138,6 +138,24 @@ export const contributionDays = dq.table(
   (t) => [primaryKey({ columns: [t.userId, t.date] }), index("contribution_days_date_idx").on(t.date)],
 )
 
+/**
+ * One row per user per day with that day's last synced followers, stars and repos, so
+ * period leaderboards can rank what was gained in a day, week, month or year.
+ */
+export const profileStatHistory = dq.table(
+  "profile_stat_history",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    date: date("date", { mode: "string" }).notNull(),
+    followers: integer("followers").notNull().default(0),
+    stars: integer("stars").notNull().default(0),
+    repos: integer("repos").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.date] }), index("profile_stat_history_date_idx").on(t.date)],
+)
+
 export const syncState = dq.table("sync_state", {
   userId: uuid("user_id")
     .primaryKey()

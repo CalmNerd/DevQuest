@@ -64,6 +64,48 @@ export async function computeBoard(c: Container, metric: Metric, key: string, no
     return rows.map((r) => ({ ...r, value: Number(r.value) })).filter((r) => r.value > 0)
   }
 
+  if (range && metric === "streak") {
+    // Longest run of consecutive contribution days inside the period (gaps and islands).
+    const res = await c.db.execute<{ user_id: string; value: string; language: string | null }>(sql`
+      select r.user_id, max(r.len) as value, lower(ps.top_languages->0->>'name') as language
+      from (
+        select user_id, count(*) as len
+        from (
+          select user_id, date - (row_number() over (partition by user_id order by date))::int as grp
+          from dq.contribution_days
+          where count > 0 and date between ${range.from}::date and ${range.to}::date
+        ) d
+        group by user_id, grp
+      ) r
+      left join dq.profile_snapshots ps on ps.user_id = r.user_id
+      group by r.user_id, ps.top_languages
+    `)
+    return res.rows.map((r) => ({ userId: r.user_id, value: Number(r.value), language: r.language })).filter((r) => r.value > 0)
+  }
+
+  if (range && (metric === "stars" || metric === "followers" || metric === "repos")) {
+    // Gained during the period: the last value on or before its end, minus the last value
+    // before it started (or, for users first seen during the period, the first value in it).
+    const col = sql.raw(`"${metric}"`)
+    const res = await c.db.execute<{ user_id: string; value: string; language: string | null }>(sql`
+      with h as (
+        select user_id,
+          (select ${col} from dq.profile_stat_history x where x.user_id = u.user_id and x.date <= ${range.to}::date order by x.date desc limit 1) as end_value,
+          coalesce(
+            (select ${col} from dq.profile_stat_history x where x.user_id = u.user_id and x.date < ${range.from}::date order by x.date desc limit 1),
+            (select ${col} from dq.profile_stat_history x where x.user_id = u.user_id and x.date >= ${range.from}::date order by x.date asc limit 1)
+          ) as start_value
+        from (select distinct user_id from dq.profile_stat_history where date <= ${range.to}::date) u
+      )
+      select h.user_id, (h.end_value - h.start_value) as value, lower(ps.top_languages->0->>'name') as language
+      from h
+      join dq.users on dq.users.id = h.user_id
+      left join dq.profile_snapshots ps on ps.user_id = h.user_id
+      where h.end_value - h.start_value > 0
+    `)
+    return res.rows.map((r) => ({ userId: r.user_id, value: Number(r.value), language: r.language }))
+  }
+
   // Snapshot metrics: all-time only.
   if (key !== "all") return []
   if (metric === "game_rating") {

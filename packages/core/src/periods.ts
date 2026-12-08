@@ -60,6 +60,8 @@ export function periodRange(key: string): { from: string; to: string } | null {
 
 /** The key of the period of the same kind that came right before `key` (for rank-change arrows). */
 export function previousPeriodKey(key: string): string | null {
+  // A rolling window has no previous period of its own.
+  if (key === "rolling30") return null
   const range = periodRange(key)
   if (!range) return null
   const kind = key.split(":")[0] as PeriodKind
