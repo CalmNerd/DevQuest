@@ -1,5 +1,5 @@
 import { storage } from "../../lib/storage"
-import { tokenEncryption } from "../../lib/encryption"
+import { githubFetch } from "../../lib/github-token-pool"
 
 class GitHubService {
   private baseUrl = "https://api.github.com"
@@ -11,34 +11,18 @@ class GitHubService {
   }
 
   private async makeRequest(url: string, options: RequestInit = {}) {
-    // Use user token if provided, otherwise fall back to app token
-    let token = this.userToken || process.env.GITHUB_TOKEN
-
-    // If user token is encrypted, decrypt it
-    if (this.userToken && tokenEncryption.isEncrypted(this.userToken)) {
-      try {
-        token = tokenEncryption.decryptToken(this.userToken)
-      } catch (error) {
-        console.warn('Failed to decrypt user token, falling back to app token:', error)
-        token = process.env.GITHUB_TOKEN
-      }
-    }
-
-    if (!token) {
-      throw new Error("GitHub token is required. Please set GITHUB_TOKEN environment variable or provide user token.")
-    }
-
-    const baseHeaders: Record<string, string> = {
-      Accept: "application/vnd.github.v3+json",
-      "User-Agent": "DevQuest",
-      Authorization: `Bearer ${token}`,
-      ...(options.headers as Record<string, string> | undefined),
-    }
-
-    const response = await fetch(url, {
-      ...options,
-      headers: baseHeaders,
-    })
+    // User token first (if any), then rotate through app tokens on rate limit
+    const response = await githubFetch(
+      url,
+      {
+        ...options,
+        headers: {
+          Accept: "application/vnd.github.v3+json",
+          ...(options.headers as Record<string, string> | undefined),
+        },
+      },
+      { userToken: this.userToken },
+    )
 
     if (!response.ok) {
       throw new Error(`GitHub API error: ${response.status} ${response.statusText}`)
@@ -48,41 +32,23 @@ class GitHubService {
   }
 
   private async makeGraphQLRequest(query: string, variables: any = {}) {
-    // Use user token if provided, otherwise fall back to app token
-    let token = this.userToken || process.env.GITHUB_TOKEN
-
-    // If user token is encrypted, decrypt it
-    if (this.userToken && tokenEncryption.isEncrypted(this.userToken)) {
-      try {
-        token = tokenEncryption.decryptToken(this.userToken)
-      } catch (error) {
-        console.warn('Failed to decrypt user token, falling back to app token:', error)
-        token = process.env.GITHUB_TOKEN
-      }
-    }
-
-    if (!token) {
-      throw new Error("GitHub token is required. Please set GITHUB_TOKEN environment variable or provide user token.")
-    }
-
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-      "User-Agent": "DevQuest",
-      Authorization: `Bearer ${token}`,
-    }
-
     try {
-      const response = await fetch(this.graphqlUrl, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ query, variables }),
-        // Add timeout to prevent hanging requests
-        signal: AbortSignal.timeout(30000), // 30 second timeout
-      })
+      // User token first (if any), then rotate through app tokens on rate limit
+      const response = await githubFetch(
+        this.graphqlUrl,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query, variables }),
+          // Add timeout to prevent hanging requests
+          signal: AbortSignal.timeout(30000), // 30 second timeout
+        },
+        { userToken: this.userToken },
+      )
 
       if (!response.ok) {
         // Handle rate limiting
-        if (response.status === 403) {
+        if (response.status === 403 || response.status === 429) {
           const resetTime = response.headers.get("x-ratelimit-reset")
           if (resetTime) {
             const resetDate = new Date(Number.parseInt(resetTime) * 1000)
