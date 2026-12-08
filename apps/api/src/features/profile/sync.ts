@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { and, asc, eq, isNull, lt, or, sql } from "drizzle-orm"
-import { contributionDays, profileSnapshots, syncState, users, type ProfileStats } from "@devquest/db"
+import { contributionDays, profileSnapshots, profileStatHistory, syncState, users, type ProfileStats } from "@devquest/db"
 import { computeStreaks } from "@devquest/core"
 import { fetchViewerProfile, fetchYearContributions, GitHubUserNotFoundError, NeedsReauthError, type Subject } from "@devquest/github"
 import type { JobDefinition } from "@devquest/ports"
@@ -98,6 +98,12 @@ export async function syncProfile(c: Container, userId: string, opts: SyncOption
     await tx.update(users).set({ login: profile.login, name: profile.name, avatarUrl: profile.avatarUrl, ...(u.country ? {} : { country: profile.location }) }).where(eq(users.id, userId))
     const snap = { syncedAt: now, stats, followers: profile.followers, stars: profile.totalStars, repos: profile.publicRepos, topLanguages: profile.topLanguages }
     await tx.insert(profileSnapshots).values({ userId, ...snap }).onConflictDoUpdate({ target: profileSnapshots.userId, set: { ...snap, updatedAt: now } })
+    // Daily history of the snapshot counts, for the stars/followers/repos period leaderboards.
+    const day = { followers: profile.followers, stars: profile.totalStars, repos: profile.publicRepos }
+    await tx
+      .insert(profileStatHistory)
+      .values({ userId, date: now.toISOString().slice(0, 10), ...day })
+      .onConflictDoUpdate({ target: [profileStatHistory.userId, profileStatHistory.date], set: day })
     const syncSet = { lastIncremental: now, ...(isFull ? { lastFullSync: now } : {}), error: null }
     await tx.insert(syncState).values({ userId, ...syncSet }).onConflictDoUpdate({ target: syncState.userId, set: { ...syncSet, updatedAt: now } })
   })

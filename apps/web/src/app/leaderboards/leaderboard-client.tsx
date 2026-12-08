@@ -36,6 +36,17 @@ const leaderboardTypes: { key: BoardType; metric: Metric; label: string; icon: t
   { key: 'duels', metric: 'game_rating', label: 'Duel rating', icon: Swords, description: 'Ranked duel rating' },
 ]
 
+/** What a period board measures, shown under each value ("Stars gained", "Streak in period"). */
+const periodNoun: Record<BoardType, string> = {
+  points: 'earned',
+  stars: 'gained',
+  commits: 'made',
+  streak: 'in period',
+  repos: 'gained',
+  followers: 'gained',
+  duels: '',
+}
+
 const timePeriods: { key: Period; label: string; api: 'day' | 'week' | 'month' | 'year' | 'all' }[] = [
   { key: 'daily', label: 'Daily', api: 'day' },
   { key: 'weekly', label: 'Weekly', api: 'week' },
@@ -100,8 +111,8 @@ function getSessionTimeRemaining(end: Date) {
 }
 
 /**
- * The leaderboard as the original DevQuest showed it: a board picker, period tabs for
- * commits, a session banner, the top-3 podium and the full list. Hover anyone for their card.
+ * The leaderboard as the original DevQuest showed it: a board picker, period tabs
+ * (daily, weekly, monthly, yearly, overall) for every board but duels, a session banner, the top-3 podium and the full list. Hover anyone for their card.
  */
 export function LeaderboardClient({ initialType, initialPeriod, initialGsoc }: { initialType: BoardType; initialPeriod: Period; initialGsoc: boolean }) {
   const router = useRouter()
@@ -116,8 +127,11 @@ export function LeaderboardClient({ initialType, initialPeriod, initialGsoc }: {
   const request = useRef(0)
 
   const info = leaderboardTypes.find((t) => t.key === selectedLeaderboardType)!
-  // Only commits have period boards, as before; every other board is all-time.
-  const period = selectedLeaderboardType === 'commits' ? timePeriods.find((p) => p.key === timeFilter)!.api : 'all'
+  // Every board has daily, weekly, monthly, yearly and overall views, except the duel rating.
+  const hasPeriods = selectedLeaderboardType !== 'duels'
+  const periodInfo = timePeriods.find((p) => p.key === timeFilter)!
+  const period = hasPeriods ? periodInfo.api : 'all'
+  const isPeriodBoard = hasPeriods && timeFilter !== 'overall'
   const scope = gsoc ? 'gsoc' : 'global'
 
   const fetchBoard = useCallback(
@@ -149,7 +163,7 @@ export function LeaderboardClient({ initialType, initialPeriod, initialGsoc }: {
     setBoard(null)
     void fetchCurrentLeaderboard()
     const q = new URLSearchParams({ type: selectedLeaderboardType })
-    if (selectedLeaderboardType === 'commits' && timeFilter !== 'overall') q.set('period', timeFilter)
+    if (selectedLeaderboardType !== 'duels' && timeFilter !== 'overall') q.set('period', timeFilter)
     if (gsoc) q.set('scope', 'gsoc')
     router.replace(`/leaderboards?${q}`, { scroll: false })
   }, [fetchCurrentLeaderboard, selectedLeaderboardType, timeFilter, gsoc, router])
@@ -161,9 +175,20 @@ export function LeaderboardClient({ initialType, initialPeriod, initialGsoc }: {
     setLoadingMore(false)
   }
 
+  // Period boards rank what was earned or gained in that period, so they show the amount
+  // (+120 stars, 450 points) rather than a total; the overall power board shows the level.
   const display = (value: number) =>
-    selectedLeaderboardType === 'points' ? `Level ${getPowerLevelFromPoints(value)}` : selectedLeaderboardType === 'duels' ? String(value) : formatNumber(value)
-  const session = board && selectedLeaderboardType === 'commits' && timeFilter !== 'overall' ? sessionRange(board.periodKey) : null
+    selectedLeaderboardType === 'duels'
+      ? String(value)
+      : selectedLeaderboardType === 'points'
+        ? isPeriodBoard
+          ? `${formatNumber(value)} pts`
+          : `Level ${getPowerLevelFromPoints(value)}`
+        : isPeriodBoard && ['stars', 'repos', 'followers'].includes(selectedLeaderboardType)
+          ? `+${formatNumber(value)}`
+          : formatNumber(value)
+  const valueLabel = !isPeriodBoard ? info.label : selectedLeaderboardType === 'points' ? 'Points earned' : `${info.label} ${periodNoun[selectedLeaderboardType]}`
+  const session = board && isPeriodBoard ? sessionRange(board.periodKey) : null
   const entries: Entry[] = board?.items ?? []
 
   return (
@@ -214,7 +239,7 @@ export function LeaderboardClient({ initialType, initialPeriod, initialGsoc }: {
                 <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
                 Refresh
               </Button>
-              {selectedLeaderboardType === 'commits' && (
+              {hasPeriods && (
                 <Tabs value={timeFilter} onValueChange={(v) => setTimeFilter(v as Period)}>
                   <TabsList className="grid w-full grid-cols-5">
                     {timePeriods.map((p) => (
@@ -278,7 +303,10 @@ export function LeaderboardClient({ initialType, initialPeriod, initialGsoc }: {
                     <CardTitle className="flex flex-wrap items-center gap-2 text-2xl font-bold">
                       <Trophy className="h-6 w-6 text-yellow-400 drop-shadow-lg" />
                       <span className="bg-gradient-to-r from-yellow-400 via-yellow-500 to-orange-500 bg-clip-text text-transparent">Top Performers</span>
-                      <span className="text-muted-foreground">- {info.label}</span>
+                      <span className="text-muted-foreground">
+                        - {info.label}
+                        {hasPeriods && ` (${periodInfo.label})`}
+                      </span>
                     </CardTitle>
                     <p className="text-sm text-muted-foreground">Last updated: {formatDate(board.updatedAt)}</p>
                   </CardHeader>
@@ -337,7 +365,7 @@ export function LeaderboardClient({ initialType, initialPeriod, initialGsoc }: {
                             >
                               {display(entry.value)}
                             </div>
-                            <div className="text-sm font-medium text-muted-foreground">{info.label}</div>
+                            <div className="text-sm font-medium text-muted-foreground">{valueLabel}</div>
                             {entry.user.bio && <p className="mt-3 line-clamp-2 rounded-lg text-xs text-muted-foreground">{entry.user.bio}</p>}
                             {entry.user.location && (
                               <div className="mt-2 flex items-center justify-center gap-1 rounded-lg text-xs text-muted-foreground">
@@ -422,7 +450,7 @@ export function LeaderboardClient({ initialType, initialPeriod, initialGsoc }: {
                                   >
                                     {display(entry.value)}
                                   </div>
-                                  <div className="text-sm font-medium text-muted-foreground">{info.label}</div>
+                                  <div className="text-sm font-medium text-muted-foreground">{valueLabel}</div>
                                 </div>
 
                                 <div className="flex items-center gap-2">
@@ -466,7 +494,7 @@ export function LeaderboardClient({ initialType, initialPeriod, initialGsoc }: {
               <Card>
                 <CardContent className="py-12 text-center">
                   <Trophy className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
-                  <p className="text-muted-foreground">{error ?? 'No leaderboard data available.'}</p>
+                  <p className="text-muted-foreground">{error ?? (isPeriodBoard ? `Nobody is on the ${periodInfo.label.toLowerCase()} ${info.label.toLowerCase()} board yet.` : 'No leaderboard data available.')}</p>
                   <p className="text-sm text-muted-foreground">Search for some profiles to populate the rankings!</p>
                   <Button className="mt-4" onClick={() => (window.location.href = '/')}>
                     Explore Profiles

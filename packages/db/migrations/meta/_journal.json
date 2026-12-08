@@ -36,6 +36,13 @@
       "when": 1796423684621,
       "tag": "0004_public_lookup",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796767799077,
+      "tag": "0005_profile_stat_history",
+      "breakpoints": true
     }
   ]
 }

@@ -66,8 +66,12 @@ export const power = z.object({ points: z.number(), level: z.number(), progressP
 
 export const leaderboardMetrics = ["points", "contributions", "streak", "stars", "pull_requests", "reviews", "game_rating", "followers", "repos"] as const
 export const leaderboardPeriods = ["day", "week", "month", "year", "all", "rolling30"] as const
-/** Metrics that come from the latest snapshot rather than dated rows only have an all-time board. */
-export const allTimeOnlyMetrics = ["streak", "stars", "pull_requests", "reviews", "game_rating", "followers", "repos"] as const
+/**
+ * Metrics with no dated history only have an all-time board. Every other metric has daily,
+ * weekly, monthly and yearly boards too: points and contributions are summed over the period,
+ * streak is the longest run inside it, and stars, followers and repos rank what was gained in it.
+ */
+export const allTimeOnlyMetrics = ["pull_requests", "reviews", "game_rating"] as const
 /** Board scopes: everyone, a top language, or users preparing for GSoC (they picked target orgs). */
 export const leaderboardScope = z.string().regex(/^(global|gsoc|language:[\w#+.-]{1,40})$/)
 
