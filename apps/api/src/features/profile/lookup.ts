@@ -6,6 +6,7 @@ import { GitHubUserNotFoundError, NoTokenError } from "@devquest/github"
 import type { Container } from "../../composition-root"
 import { ApiError, notFound } from "../../http/errors"
 import type { AppEnv } from "../../http/router"
+import { applyPoints } from "../points/jobs"
 import { SYNC_DEDUPE, syncProfile } from "./sync"
 
 /** Profiles looked up by someone who isn't them refresh on view once they're older than this. */
@@ -39,8 +40,8 @@ export const requester = (ctx: Context<AppEnv>, user: User | null): Requester =>
 
 /**
  * Any GitHub user can be viewed or compared without signing in. The first view pulls their
- * profile and a full rolling year of contributions from GitHub with the shared public token
- * and stores it; every later view reads the database. Stale looked-up profiles are served as
+ * profile and their whole contribution history from GitHub with the shared public token,
+ * scores it, and stores it; every later view reads the database. Stale looked-up profiles are served as
  * they are and refreshed in the background. Only views that reach GitHub are rate limited:
  * strictly per IP when signed out, more loosely per user when signed in.
  */
@@ -51,7 +52,9 @@ export async function ensureProfile(c: Container, login: string, who: Requester)
     const [state] = await c.db.select().from(syncState).where(eq(syncState.userId, existing.id)).limit(1)
     if (existing.claimed || state?.lastIncremental) {
       const stale = !state?.lastIncremental || Date.now() - state.lastIncremental.getTime() > LOOKUP_FRESH_MS
-      if (!existing.claimed && stale && state?.error !== "not_found") {
+      // Looked up before lookups pulled the whole history: finish it (the job's first sync is full).
+      const partial = !state?.lastFullSync
+      if (!existing.claimed && (stale || partial) && state?.error !== "not_found") {
         await c.jobs.enqueue("github.sync-user", { userId: existing.id }, { dedupeKey: SYNC_DEDUPE(existing.id) })
       }
       return existing
@@ -118,15 +121,21 @@ async function lookup(c: Container, login: string): Promise<User> {
     .returning()
 
   try {
-    await syncProfile(c, u.id, { quick: true })
+    // Every contribution year, not a recent window, so a searched profile shows the same
+    // complete numbers and power level as everywhere else from the first view.
+    await syncProfile(c, u.id, { full: true })
   } catch (error) {
     c.log.warn({ login, err: error instanceof Error ? error.message : error }, "public lookup sync failed")
     if (error instanceof GitHubUserNotFoundError) throw notFound(`No GitHub user named ${login}`)
     throw new ApiError(502, "internal", "Couldn't load that profile from GitHub. Try again in a minute.")
   }
-  // The rest of their history, and points, in the background.
-  await c.jobs.enqueue("github.sync-user", { userId: u.id, full: true }, { dedupeKey: SYNC_DEDUPE(u.id) })
-  await c.jobs.enqueue("points.apply", { userId: u.id }, { dedupeKey: `points:${u.id}` })
+  // Points inline too, so the first view's power level is already the full one.
+  try {
+    await applyPoints(c, u.id)
+  } catch (error) {
+    c.log.warn({ login, err: error instanceof Error ? error.message : error }, "public lookup points failed")
+    await c.jobs.enqueue("points.apply", { userId: u.id }, { dedupeKey: `points:${u.id}` })
+  }
   // Searched profiles join the leaderboards, as before; one rebuild covers a burst of lookups.
   await c.jobs.enqueue("leaderboard.refresh", {}, { dedupeKey: "leaderboard.refresh:lookup", delayMs: 60_000 })
   const [fresh] = await c.db.select().from(users).where(and(eq(users.id, u.id))).limit(1)

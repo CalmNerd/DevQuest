@@ -77,6 +77,24 @@ describe.skipIf(!TEST_DB)("phase 2: points, leaderboards, compare, cards", () =>
     expect((await app.request("/v1/leaderboards/stars?period=all")).status).toBe(200)
   })
 
+  it("shows the same power level on the profile and on every leaderboard, even before a rebuild", async () => {
+    const { app, alice } = await seed()
+    type Power = { points: number; level: number }
+    const profile = async () => ((await (await app.request("/v1/users/alice")).json()) as { power: Power }).power
+    const board = async (q: string) =>
+      ((await (await app.request(`/v1/leaderboards/${q}`)).json()) as { items: { user: { login: string }; power: Power }[] }).items.find((i) => i.user.login === "alice")!.power
+    const p = await profile()
+    expect(p.points).toBeGreaterThan(0)
+    for (const q of ["points?period=all", "points?period=week", "contributions?period=day", "stars?period=all"]) {
+      expect(await board(q)).toEqual({ points: p.points, level: p.level })
+    }
+    // New points land before the next leaderboard rebuild: rows still match the profile.
+    await c.db.insert(pointsLedger).values({ userId: alice.id, source: "achievement", ref: "test:bonus", amount: 5000, occurredAt: new Date() })
+    const after = await profile()
+    expect(after.points).toBe(p.points + 5000)
+    expect(await board("points?period=all")).toEqual({ points: after.points, level: after.level })
+  })
+
   it("serves every period for points, commits, streak, stars, repos and followers", async () => {
     const { app, jobs, alice, bob } = await seed()
     // Alice had 800 stars and 8 followers ten days ago; bob has no history before today.

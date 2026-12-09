@@ -14,7 +14,6 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ProfileHoverCard } from '@/components/profile/ProfileHoverCard'
-import { getPowerLevelFromPoints } from '@/lib/utils'
 import Header from '@/components/layout/Header'
 import { formatLeaderboardDateOnly, formatSessionDateNoTz } from '@/lib/date-formatter'
 import { Globe } from '@/components/ui/globe'
@@ -176,14 +175,15 @@ export function LeaderboardClient({ initialType, initialPeriod, initialGsoc }: {
   }
 
   // Period boards rank what was earned or gained in that period, so they show the amount
-  // (+120 stars, 450 points) rather than a total; the overall power board shows the level.
-  const display = (value: number) =>
+  // (+120 stars, 450 points) rather than a total; the overall power board shows the level the
+  // API computed for this user, the same one their profile and hover card show.
+  const display = ({ value, power }: Entry) =>
     selectedLeaderboardType === 'duels'
       ? String(value)
       : selectedLeaderboardType === 'points'
         ? isPeriodBoard
           ? `${formatNumber(value)} pts`
-          : `Level ${getPowerLevelFromPoints(value)}`
+          : `Level ${power.level}`
         : isPeriodBoard && ['stars', 'repos', 'followers'].includes(selectedLeaderboardType)
           ? `+${formatNumber(value)}`
           : formatNumber(value)
@@ -363,7 +363,7 @@ export function LeaderboardClient({ initialType, initialPeriod, initialGsoc }: {
                                 index === 0 ? 'bg-gradient-to-r from-yellow-400 to-yellow-600' : index === 1 ? 'bg-gradient-to-r from-gray-400 to-gray-600' : 'bg-gradient-to-r from-amber-600 to-orange-600'
                               }`}
                             >
-                              {display(entry.value)}
+                              {display(entry)}
                             </div>
                             <div className="text-sm font-medium text-muted-foreground">{valueLabel}</div>
                             {entry.user.bio && <p className="mt-3 line-clamp-2 rounded-lg text-xs text-muted-foreground">{entry.user.bio}</p>}
@@ -448,7 +448,7 @@ export function LeaderboardClient({ initialType, initialPeriod, initialGsoc }: {
                                             : 'text-muted-foreground'
                                     }`}
                                   >
-                                    {display(entry.value)}
+                                    {display(entry)}
                                   </div>
                                   <div className="text-sm font-medium text-muted-foreground">{valueLabel}</div>
                                 </div>

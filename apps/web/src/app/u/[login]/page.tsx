@@ -10,7 +10,7 @@ import { Progress } from '@/components/ui/progress'
 import Header from '@/components/layout/Header'
 import { Heatmap } from '@/components/profile/Heatmap'
 import { AchievementBadges } from '@/components/achievements/AchievementBadges'
-import { GitHubAchievementsBadge } from '@/components/achievements/GitHubAchievementsBadge'
+import { GitHubAchievementsSection } from '@/components/achievements/GitHubAchievementsSection'
 import { GameHistory } from '@/components/games/GameHistory'
 
 export const dynamic = 'force-dynamic'
@@ -19,7 +19,7 @@ type Props = { params: { login: string } }
 
 async function load(login: string) {
   // Anyone on GitHub can be viewed: the first view of a new login fetches and stores them.
-  const api = serverApi({ revalidate: 300, tags: [`user:${login.toLowerCase()}`] })
+  const api = serverApi({ revalidate: 60, tags: [`user:${login.toLowerCase()}`] })
   try {
     const to = new Date().toISOString().slice(0, 10)
     const fromDate = new Date()
@@ -162,15 +162,8 @@ export default async function ProfilePage({ params }: Props) {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">GitHub achievements</CardTitle>
-          <CardDescription>The badges GitHub shows on {profile.login}&apos;s profile.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <GitHubAchievementsBadge username={profile.login} showSearch={false} />
-        </CardContent>
-      </Card>
+      {/* Renders nothing when GitHub shows no achievements for this user (or can't be read). */}
+      <GitHubAchievementsSection login={profile.login} />
 
       <GameHistory login={profile.login} title="Games" />
 
