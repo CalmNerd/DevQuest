@@ -1,12 +1,12 @@
 import type { Hono } from "hono"
 import { and, eq, isNotNull, max, sql } from "drizzle-orm"
 import { routes } from "@devquest/contracts"
-import { EVENT_ACHIEVEMENTS, evaluateAchievements, powerProgress } from "@devquest/core"
+import { EVENT_ACHIEVEMENTS, evaluateAchievements } from "@devquest/core"
 import { gameSessions, gsocOrgs, gsocTargets, ratings, userAchievements, users } from "@devquest/db"
 import type { Container } from "../../composition-root"
 import { notFound } from "../../http/errors"
 import { mount, type AppEnv } from "../../http/router"
-import { achievementInput, loadSnapshot, totalPoints } from "../profile/metrics"
+import { achievementInput, loadSnapshot, powerOf } from "../profile/metrics"
 import { ensureProfile, requester } from "../profile/lookup"
 
 /** Compact JSON the web app's card renderer reads. Cards read stored data; only a first-ever view of a login calls GitHub. */
@@ -15,8 +15,7 @@ export function cardRoutes(app: Hono<AppEnv>, c: Container) {
     // A card for someone not on DevQuest yet looks them up once, like a profile view.
     const u = await ensureProfile(c, params.login, requester(ctx, user))
     const snap = await loadSnapshot(c, u.id)
-    const points = await totalPoints(c, u.id)
-    const p = powerProgress(points)
+    const power = await powerOf(c, u.id)
     const rank = await c.leaderboard.rankOf({ metric: "points", period: "all", scope: "global" }, u.id)
     const s = snap?.stats
     const events = (await c.db.select().from(userAchievements).where(eq(userAchievements.userId, u.id))).flatMap((r) =>
@@ -59,7 +58,7 @@ export function cardRoutes(app: Hono<AppEnv>, c: Container) {
           longestStreak: s?.longestStreak ?? 0,
         },
         topLanguages: (snap?.topLanguages ?? []).slice(0, 6),
-        power: { points, level: p.level, progressPercent: p.progressPercent, pointsToNext: p.pointsToNext },
+        power,
         rank: { points: rank?.rank ?? null, periodKey: "all" },
         achievements,
         game: rating

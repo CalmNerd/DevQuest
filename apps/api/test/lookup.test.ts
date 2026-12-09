@@ -73,8 +73,12 @@ describe.skipIf(!TEST_DB)("public lookup", () => {
 
     const [u] = await c.db.select().from(users).where(eq(users.login, "alice"))
     expect(u.claimed).toBe(false)
-    // A rolling year inline: this year and last.
-    expect(calls.graphql).toBe(3)
+    // Their whole history inline: the profile and every contribution year.
+    expect(calls.graphql).toBe(4)
+    const [snap] = await c.db.select().from(profileSnapshots).where(eq(profileSnapshots.userId, u.id))
+    expect(Object.keys(snap.stats.yearTotals ?? {}).sort()).toEqual([String(year - 2), String(year - 1), String(year)])
+    // Scored inline, so the first view's power level is the full one.
+    expect((body as unknown as { power: { points: number } }).power.points).toBeGreaterThan(0)
 
     const before = { ...calls }
     const again = await app.request("/v1/users/alice", { headers: { "x-forwarded-for": "1.1.1.1" } })
@@ -84,10 +88,9 @@ describe.skipIf(!TEST_DB)("public lookup", () => {
     expect(calls.rest).toBe(before.rest)
     expect(calls.graphql).toBe(before.graphql)
 
-    // The background job then pulls every year.
+    // Nothing is left for a background job to fill in.
     await jobs.drain()
-    const [snap] = await c.db.select().from(profileSnapshots).where(eq(profileSnapshots.userId, u.id))
-    expect(Object.keys(snap.stats.yearTotals ?? {}).sort()).toEqual([String(year - 2), String(year - 1), String(year)])
+    expect(calls.graphql).toBe(before.graphql)
     expect((await c.db.select().from(contributionDays).where(eq(contributionDays.userId, u.id))).length).toBe(1)
   })
 

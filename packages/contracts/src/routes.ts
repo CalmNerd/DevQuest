@@ -79,6 +79,8 @@ export const leaderboardEntry = z.object({
   rank: z.number(),
   value: z.number(),
   previousRank: z.number().nullable(),
+  /** The user's current power level, the same one the profile and hover card show. */
+  power: z.object({ points: z.number(), level: z.number() }),
   user: z.object({
     login: z.string(),
     name: z.string().nullable(),

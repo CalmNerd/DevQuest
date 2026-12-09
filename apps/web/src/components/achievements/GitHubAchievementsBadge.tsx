@@ -255,7 +255,7 @@ export function GitHubAchievementsBadge({
 /**
  * Individual Achievement Card Component
  */
-function AchievementCard({ achievement }: { achievement: ScrapedGitHubAchievement }) {
+export function AchievementCard({ achievement }: { achievement: ScrapedGitHubAchievement }) {
   return (
     <div className="group relative p-4 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg hover:shadow-lg transition-all duration-200 hover:scale-105">
       {/* Achievement Image */}

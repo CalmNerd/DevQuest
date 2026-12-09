@@ -13,9 +13,10 @@ export const SYNC_DEDUPE = (userId: string) => `sync:${userId}`
 export interface SyncOptions {
   /** Pull every contribution year, not just the recent ones. */
   full?: boolean
-  /** Inline public lookup: fewer repo pages and only this year and last (a rolling year). */
-  quick?: boolean
 }
+
+/** Contribution years fetched from GitHub at once during a sync. */
+const YEAR_CONCURRENCY = 4
 
 /**
  * Pulls a profile, its repos and the contribution calendar into the snapshot tables.
@@ -31,33 +32,35 @@ export async function syncProfile(c: Container, userId: string, opts: SyncOption
   let subject: Subject = u.claimed ? { kind: "viewer" } : { kind: "login", login: u.login }
   let profile
   try {
-    profile = await fetchViewerProfile(gh, opts.quick ? 3 : 10, subject)
+    profile = await fetchViewerProfile(gh, 10, subject)
   } catch (error) {
     if (!(error instanceof GitHubUserNotFoundError) || u.claimed) throw error
     // Renamed since we stored them: find the new login by the id that never changes.
     const renamed = await gh.request("GET /user/{account_id}", { account_id: u.githubId }).catch(() => null)
     if (!renamed || renamed.data.type !== "User") throw error
     subject = { kind: "login", login: renamed.data.login }
-    profile = await fetchViewerProfile(gh, opts.quick ? 3 : 10, subject)
+    profile = await fetchViewerProfile(gh, 10, subject)
   }
   if (profile.id !== u.githubId) throw new Error(`GitHub id mismatch for ${u.login}`)
 
   const now = new Date()
   const thisYear = now.getUTCFullYear()
-  const isFull = !opts.quick && (opts.full || !state?.lastFullSync)
-  const years = isFull
-    ? profile.contributionYears
-    : opts.quick
-      ? [thisYear, thisYear - 1].filter((y) => profile.contributionYears.includes(y))
-      : [thisYear, ...(now.getUTCMonth() === 0 ? [thisYear - 1] : [])]
+  // The first sync of anyone (signed in or looked up) pulls their whole history, so the
+  // profile, hover card, leaderboards and power level all start from the same complete data.
+  const isFull = opts.full || !state?.lastFullSync
+  const years = isFull ? profile.contributionYears : [thisYear, ...(now.getUTCMonth() === 0 ? [thisYear - 1] : [])]
 
   const previous = await c.db.select({ stats: profileSnapshots.stats }).from(profileSnapshots).where(eq(profileSnapshots.userId, userId)).limit(1)
   const yearTotals: Record<string, { pullRequests: number; reviews: number; issues: number }> = {
     ...((previous[0]?.stats as ProfileStats | undefined)?.yearTotals ?? {}),
   }
 
-  for (const year of years) {
-    const y = await fetchYearContributions(gh, year, subject)
+  const fetched: { year: number; y: Awaited<ReturnType<typeof fetchYearContributions>> }[] = []
+  for (let i = 0; i < years.length; i += YEAR_CONCURRENCY) {
+    const batch = years.slice(i, i + YEAR_CONCURRENCY)
+    fetched.push(...(await Promise.all(batch.map(async (year) => ({ year, y: await fetchYearContributions(gh, year, subject) })))))
+  }
+  for (const { year, y } of fetched) {
     yearTotals[String(year)] = { pullRequests: y.pullRequests, reviews: y.reviews, issues: y.issues }
     const rows = y.days.map((d) => ({ userId, date: d.date, count: d.count, syncedAt: now }))
     for (let i = 0; i < rows.length; i += 500) {

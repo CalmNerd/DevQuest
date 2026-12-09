@@ -9,9 +9,14 @@ import { ApiError } from "../../http/errors"
 import { mount, type AppEnv } from "../../http/router"
 import { decodeCursor, encodeCursor } from "../../http/cursor"
 import { currentPeriodKey, isAllTimeOnly, type Metric } from "./compute"
+import { powerFor, totalPointsFor } from "../profile/metrics"
 
 export function leaderboardRoutes(app: Hono<AppEnv>, c: Container) {
-  /** Adds user details and the rank from the previous period of the same kind (rank-change arrows). */
+  /**
+   * Adds user details, the rank from the previous period of the same kind (rank-change arrows),
+   * and each user's live power level from the shared formula, so a row never shows a level
+   * that differs from their profile or hover card between board rebuilds.
+   */
   async function decorate(metric: string, periodKey: string, scope: string, entries: LeaderboardEntry[]) {
     if (!entries.length) return []
     const ids = entries.map((e) => e.userId)
@@ -27,6 +32,7 @@ export function leaderboardRoutes(app: Hono<AppEnv>, c: Container) {
           .from(lbArchive)
           .where(and(eq(lbArchive.metric, metric), eq(lbArchive.periodKey, prevKey), eq(lbArchive.scope, scope), inArray(lbArchive.userId, ids)))
       : []
+    const points = await totalPointsFor(c, ids)
     const byId = new Map(people.map((p) => [p.id, p]))
     const prevRank = new Map(prev.map((p) => [p.userId, p.rank]))
     return entries.flatMap((e) => {
@@ -42,7 +48,8 @@ export function leaderboardRoutes(app: Hono<AppEnv>, c: Container) {
         publicRepos: p.repos ?? undefined,
         createdAt: p.stats?.createdAt ?? null,
       }
-      return [{ rank: e.rank, value: e.value, previousRank: prevRank.get(e.userId) ?? null, user }]
+      const power = powerFor(points.get(e.userId) ?? 0)
+      return [{ rank: e.rank, value: e.value, previousRank: prevRank.get(e.userId) ?? null, power: { points: power.points, level: power.level }, user }]
     })
   }
 
